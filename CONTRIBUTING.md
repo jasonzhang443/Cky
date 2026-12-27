@@ -9,7 +9,7 @@ Reports from real Windows PCs and Macs help most. Run the self-test (see the REA
 | `cky/` | The app |
 | `tests/` | Tests. `tests/wine/` runs the Windows version under Wine |
 | `benchmarks/` | Measurements of speed and reading |
-| `demo/` | Records the videos: `python demo/record.py browser out.mp4` |
+| `demo/` | Records the videos: `python demo/record.py browser out.mp4`, and draws the picture of the pointers |
 | `packaging/` | Builds the Mac app and the Windows installer |
 | `docs/` | How it works, and the videos |
 

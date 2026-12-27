@@ -1,76 +1,166 @@
 # Cky
 
-Control your computer by talking to it. Cky follows your screen live, understands what you say, and clicks, types and scrolls for you.
+Control your computer by talking to it. Cky reads your screen as it changes, understands what you say, and clicks, types and scrolls for you with a pointer of its own.
+
+![Voice commands turn Cky's orange and purple dot into a star, recolor it and reset it](docs/media/cursor.gif)
 
 Powered by Claude. Cky is an independent project. It is not made, endorsed or supported by Anthropic.
 
 > **Early version.** See [what has been tested](#what-has-been-tested) before you rely on it.
 
+**On this page:** [See it work](#see-it-work) · [Start it](#start-it) · [Tutorial](#tutorial) · [Connect Claude](#connect-claude) · [How it works](#how-it-works) · [Privacy](#privacy) · [Limits](#limits) · [Settings](#settings)
+
 ## See it work
 
-Real recordings of version 0.2.0, not cut or sped up, only labeled and made smaller. They were filmed on a virtual Linux desktop with a synthetic voice, and the web page was made for filming. The app hears each sentence, reads the screen and acts by itself. These are all commands that run without Claude. We have not filmed the Claude part or a real Mac or Windows PC yet.
+These are real recordings of the app, not sped up and with nothing cut out, only labeled and made smaller. The one at the top also shows just the upper part of the screen. A synthetic voice speaks each command, and Cky hears it, reads the screen and acts by itself. Click a title for the video with sound.
 
-**Search a page and press a button** ([video with sound](docs/media/browser.mp4))
+**[Search a page and press a button](docs/media/browser.mp4)**
 
-![Voice commands scroll a web page, search it and reserve a spot](docs/media/browser.gif)
+![Voice commands scroll a web page, search it and reserve a spot, and Cky's dot moves to what it clicks](docs/media/browser.gif)
 
-**Write and edit a document** ([video with sound](docs/media/writer.mp4))
+**[Write and edit a document](docs/media/writer.mp4)**
 
 ![Voice commands type two lines in a document, make them bold, undo that and delete a word](docs/media/writer.gif)
 
-**Change how Cky looks** ([video with sound](docs/media/look.mp4))
+**[Change the pointer](docs/media/cursor.mp4)** (the recording at the top)
 
-![Voice commands make the Cky bar bigger, change its colors and switch it to dark mode](docs/media/look.gif)
+**[Change the bar](docs/media/look.mp4)**
 
-On Linux, Cky uses the normal pointer. Its own orange and purple pointer is for Mac and Windows.
+![Voice commands make the bar bigger, dark, almost see-through and solid again](docs/media/look.gif)
 
-## What it does
+<details>
+<summary>How these were filmed</summary>
 
-- **Simple commands run at once, on your computer, without AI:** "open Chrome", "scroll down", "click Save", "press Control S", "type hello", "new tab", "volume up". Say "again" to repeat the last one.
-- **Anything else goes to Claude:** "find the cheapest flight to Tokyo in May". Keep talking to add to it or correct it.
-- **No pictures leave your computer.** Cky reads the live screen on your computer and gives Claude a text list of what is on it. Speech is turned into text on your computer too.
-- **It asks first.** Claude is told to ask before it sends, buys, permanently deletes or installs something, and key combinations that can send or permanently delete are also blocked in code until you approve.
-- **You can always stop it:** press Escape twice, say "stop", or press Stop.
+On a virtual Linux desktop, with a web page made for filming. The orange and purple dot is Cky's own pointer, drawn by the same code as on Mac and Windows. On Linux it is switched on only for filming, and each click borrows the system pointer (the small black arrow) for an instant. All the commands shown run without Claude. The Claude part, a real Mac and a real Windows PC have not been filmed yet. Takes in which a command was misheard were filmed again. You can film them yourself with [demo/record.py](demo/record.py).
+</details>
 
 ## Start it
 
-You need Windows 10 or 11 (64-bit), or a Mac with Apple silicon and macOS 14 or later. Download this repository with **Code > Download ZIP** and unzip it.
+You need Windows 10 or 11 (64-bit), or a Mac with Apple silicon and macOS 14 or later.
 
-**Windows:** double-click `Start Cky.bat`. If Windows shows a blue warning, choose More info, then Run anyway.
-
-**Mac:** open Terminal, type `bash ` (with a space), drag `Start Cky.command` into the window and press Return. macOS asks for Accessibility, Screen Recording and Microphone access for Terminal. Turn them on in System Settings > Privacy & Security, then start Cky again.
+1. On this page, choose **Code > Download ZIP** and unzip it.
+2. Start it:
+   - **Windows:** double-click `Start Cky.bat`. If Windows shows a blue warning, choose More info, then Run anyway.
+   - **Mac:** open Terminal, type `bash ` (with a space), drag `Start Cky.command` into the window and press Return.
+3. **Mac only:** macOS asks for Accessibility, Screen Recording and Microphone access for Terminal. Turn them on in System Settings > Privacy & Security, then start Cky again.
 
 The first start installs [uv](https://docs.astral.sh/uv/) if you don't have it, then downloads Python, the app's parts and a speech model. That takes a few minutes.
 
-### Connect Claude
+## Tutorial
 
-The simple commands work without this step. For everything else, press **Connect Claude** and paste your own [Anthropic API key](https://platform.claude.com/settings/keys). **Anthropic bills API use to you, per use.** Each request includes a text list of your screen, so long tasks cost more. The key is kept in the Mac's keychain, or encrypted for your account on Windows. Cky runs Claude Code, through Anthropic's Agent SDK, to talk to Claude. We have not tested this with a real key yet, so please report problems.
+Steps 1 to 5 work without Claude and without an account.
 
-**No API key?** If you already use Claude Code, an experimental add-on lets your own Claude Code do the thinking instead. It has not been tested with a real Claude account, or on a real Mac or Windows PC. [Set up the add-on](addon/README.md)
+### 1. Say hello
 
-Press **Ctrl + Alt + Space** (Control + Option + Space on a Mac) to start talking, and again to stop. You can also type in the bar.
+Press **Ctrl + Alt + Space** (Control + Option + Space on a Mac). The bar appears and says "Listening". Say:
 
-## Teach it
+> "What can you do?"
 
-- **Your own phrases:** "when I say good morning, open Slack and open Chrome". From then on, "good morning" does that. Simple steps run at once, and anything else goes to Claude.
-- **Things to remember:** "remember that my manager is Priya", "in Mail, always sign with Best, Sam". Claude gets these with your requests.
-- **Look and undo:** "what have you learned?", "forget good morning", "forget about my manager", "forget everything I taught you".
+The bar shows what it heard and a few examples. Press the same keys again to stop listening. If you'd rather not speak, type in the bar.
 
-This is kept on your computer in `taught.json`, next to the settings. Cky won't keep anything that looks like a password or card number. A taught phrase can't replace "stop" or "approve", and Cky still asks before anything it normally asks about.
+### 2. Give it something to do
 
-"What can you do?" shows examples in the bar.
+Open a web page and try these one at a time:
 
-## Change how it looks
+| Say | What happens |
+| --- | --- |
+| "Scroll down" | The page scrolls. |
+| "Click Contact" | Cky's dot glides to the word Contact and clicks it. Use any word you can see. |
+| "Go back" | The browser goes back. |
+| "Open Notepad" or "Open Notes" | The app opens. |
+| "Type hello from Cky" | It types into the front window. |
+| "Press Control B" (Command B on a Mac) | It presses the keys. |
+| "Undo that" | It takes back the last thing Cky did, for up to two minutes. |
+| "Again" | It repeats the last command. |
 
-Ask for it, by voice or in the bar. It changes at once, without Claude and without a restart, and stays that way.
+### 3. Stop it
 
-- Size: "make Cky bigger", "make yourself a bit smaller", "make your text bigger", "make your pointer bigger"
-- Text: "change your text to What next?", "change your listening text to All ears"
-- Colors: "make yourself blue", "make your highlights green", "change your background to navy", "Cky, dark mode"
-- Shape and place: "make your corners square", "make yourself compact", "move yourself to the bottom left"
-- Then just "bigger", "make it red", "again" or "undo that". "Reset yourself" brings back the standard look.
+Learn this before you hand it bigger tasks. Any of these stops Cky at once:
 
-Say its name, "yourself" or "your", so that it knows you mean the app and not something on your screen. Looser wishes, such as "look like a sunset", go to Claude. Stop, Approve and Don't do it always keep their words and stay on screen.
+- Press **Escape twice**.
+- Say **"stop"**.
+- Press **Stop** in the bar.
+
+If you type in another app while Cky works, it pauses. Say "continue" when it may carry on.
+
+### 4. Make the pointer yours
+
+Cky's pointer is a flat orange dot with a purple edge. Ask for another one and it changes while you watch:
+
+![Twelve pointers: dot, arrow, ring, diamond, star, heart, striped triangle, blue drop, feathered arrow, checked circle, sparkly heart and wavy green star](docs/media/pointers.png)
+
+| To change | Say something like |
+| --- | --- |
+| Shape | "Make your cursor a star", or an arrow, a ring, a diamond, a heart, a triangle, a drop |
+| Color | "Make your cursor blue with pink highlights" |
+| Texture | "Give your cursor stripes", or dots, sparkles, waves, checks, grain, feathers |
+| Outline | "Give your cursor a white outline" |
+| Size | "Make your cursor bigger" |
+| Click effect | "Change your click effect to sparks" |
+| Back to the dot | "Make your cursor normal" |
+
+"**Your** cursor" is Cky's. "**My** cursor" is yours, and Cky never changes how that looks.
+
+The bar changes the same way:
+
+- "Make yourself bigger", "Cky, dark mode", "make your highlights green"
+- "Make yourself 90% transparent". Only the background fades, down to 7%. Text and buttons stay solid, and a question that needs your OK always gets a solid background.
+- "Make yourself compact", "move yourself to the bottom left", or drag the bar anywhere, on any screen.
+- "Change your text to What next?"
+
+After a change you can just say "bigger", "undo that" or "make yourself normal". Everything stays that way after a restart. Stop, Approve and Don't do it always keep their words and stay on screen.
+
+### 5. Teach it
+
+> "When I say good morning, open Slack and open Chrome."
+
+From then on, "good morning" does that. You can also tell it things to remember, which Claude gets with your requests:
+
+> "Remember that my manager is Priya."
+
+Ask "what have you learned?" to see the list, and say "forget good morning" or "forget everything I taught you" to remove things. This is kept on your computer. Cky won't keep anything that looks like a password or card number, and a taught phrase can't replace "stop" or "approve".
+
+### 6. Hand it a whole task
+
+Connect Claude first ([how](#connect-claude)). Then say what you want instead of each step:
+
+> "Find the cheapest flight to Tokyo in May."
+
+Cky works through the screens and tells you when it's done. Keep talking to add to the request or correct it, or say "undo that" afterwards to have Claude reverse it. Looser wishes about its look, such as "look like a sunset", go to Claude too.
+
+When Claude wants to send, buy, permanently delete or install something, it is told to ask you first. The bar shows the question. Say "approve" or "no", or press a button. Key combinations that can send or permanently delete are also blocked in code until you approve.
+
+## Connect Claude
+
+You need this only for whole tasks. There are two ways:
+
+**With an API key.** Press **Connect Claude** and paste your own [Anthropic API key](https://platform.claude.com/settings/keys). **Anthropic bills API use to you, per use.** Each request includes a text list of your screen, so long tasks cost more. The key is kept in the Mac's keychain, or encrypted for your account on Windows. Not tested with a real key yet.
+
+**With your own Claude Code (experimental).** If you already use Claude Code, an add-on lets it do the thinking, so you don't need an API key. Not tested yet with a real Claude account, or on a real Mac or Windows PC. [Set up the add-on](addon/README.md)
+
+Cky runs Claude Code, through Anthropic's Agent SDK, to talk to Claude.
+
+## How it works
+
+```mermaid
+flowchart LR
+    mic([Your voice]) --> ears["Speech to text<br>on your computer"]
+    screen([Your screen]) --> eyes["Screen reader<br>on your computer"]
+    ears --> choose{"Simple<br>command?"}
+    choose -- yes --> hands["Pointer and keyboard"]
+    choose -- no --> claude["Claude<br>gets text, never pictures"]
+    eyes -- "text list" --> claude
+    claude -- "steps" --> hands
+    hands -- "what changed" --> claude
+```
+
+1. **It listens.** Whisper turns each phrase into text on your computer.
+2. **It reads the screen.** Cky looks at the live screen up to 30 times a second, but reads only the lines that changed. The result is a list such as "button Save, here". On Mac and Windows it also asks the system for the names of buttons and fields.
+3. **It decides.** "Stop" always comes first. If the whole sentence is a simple command, it runs at once, without AI. Everything else goes to Claude, with the text list.
+4. **It acts.** Cky's pointer moves in a slight curve, as a hand would, while yours is meant to stay free. Where an app only answers to the real pointer, Cky borrows it for an instant and puts it back.
+5. **It checks.** Cky waits until the screen is still, and tells Claude what changed, so that Claude can go on or say it's done.
+
+[More about each part](docs/how-it-works.md)
 
 ## Privacy
 
@@ -82,23 +172,23 @@ Say its name, "yourself" or "your", so that it knows you mean the app and not so
 
 - It cannot understand photos, drawings, games or icons without a name.
 - It watches one display at a time, the one with the front window.
-- Speech is English only, and it does mishear. With synthetic voices, 5 of 20 short commands had a wrong word in one test. When we filmed the videos, takes with a misheard command were filmed again.
+- Speech is English only, and it does mishear. With synthetic voices, 5 of 20 short commands had a wrong word in one test.
 - An AI that works your computer can make mistakes, and text on a web page can try to mislead it. Watch what it does, and don't leave it alone with anything important.
 
 ## What has been tested
 
 | | Tested | Not tested |
 | --- | --- | --- |
-| **Mac** | On one M1 MacBook Air, an earlier version (0.1.19 with the first version of the pointer) passed its self-test for clicking, typing, scrolling and reading the screen, and did two short tasks with the live Claude model. Half of its clicks landed within 105 ms of the command. | Version 0.2.0 and later, including a fix for a freeze when the microphone is turned off, which has not been tried with a real microphone. Whether your own pointer always stays free: two checks of that failed in the earlier version, and the fixes have not been tested on a Mac since. |
+| **Mac** | On one M1 MacBook Air, an earlier version (0.1.19 with the first version of the pointer) passed its self-test for clicking, typing, scrolling and reading the screen, and did two short tasks with the live Claude model. Half of its clicks landed within 105 ms of the command. | Version 0.2.0 and later, including the dot pointer, the see-through bar, dragging the bar, and a fix for a freeze when the microphone is turned off. Whether your own pointer always stays free: two checks of that failed in the earlier version, and the fixes have not been tested on a Mac since. |
 | **Windows** | Parts of earlier versions, under Wine, which imitates Windows on Linux. | A real Windows PC. Cky's own pointer on Windows. |
-| **Linux** | The automatic tests of 0.3.0 pass on a virtual desktop. | Linux is not a supported system: apps can't be opened by name. |
+| **Linux** | The automatic tests of 0.4.0 pass on a virtual desktop. | Linux is not a supported system: apps can't be opened by name. |
 | **Claude** | The connection, against a stand-in for Claude, and the two live tasks above. The add-on on Linux, with the real Claude Code and a stand-in for Claude. | The API key route with a real key. The add-on with a real Claude account, on a Mac or on a Windows PC. |
 
 To test your own computer, double-click `Test Cky.bat`, or run `Test Cky.command` the way you start the app. It takes about a minute, works only in its own practice window, and saves `check-report.txt` with timings and nothing from your screen. Reports are welcome as [issues](../../issues).
 
 ## Settings
 
-Edit `settings.json` and restart. It is in `%APPDATA%\Cky` on Windows and `~/Library/Application Support/Cky` on a Mac.
+Most things change by asking. For the rest, edit `settings.json` and restart. It is in `%APPDATA%\Cky` on Windows and `~/Library/Application Support/Cky` on a Mac.
 
 - `model` picks the Claude model. `claude-haiku-5-5` may answer sooner and costs less.
 - `effort` trades speed for care: `low`, `medium` or `high`.
@@ -106,7 +196,6 @@ Edit `settings.json` and restart. It is in `%APPDATA%\Cky` on Windows and `~/Lib
 
 ## More
 
-- [How it works](docs/how-it-works.md)
 - [Contributing](CONTRIBUTING.md) and [changes](CHANGELOG.md)
 - [License](LICENSE) (MIT) and [other people's work](THIRD_PARTY.md)
 

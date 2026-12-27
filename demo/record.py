@@ -37,11 +37,11 @@ SCENES = {
     "cursor": (["chrome", SITE], [
         ("Make your cursor bigger.", 2.0), ("Make your cursor a star.", 2.0),
         ("Make your cursor blue with pink highlights.", 2.2), ("Give your cursor sparkles.", 2.0),
-        ("Change your click effect to sparks.", 2.0), ("Click search walks.", 2.2), ("Reset your cursor.", 2.4),
+        ("Change your click effect to sparks.", 2.0), ("Click search walks.", 2.2), ("Make your cursor normal.", 2.4),
         ("Click search walks.", 2.4)]),
     "look": (["chrome", SITE], [
         ("Make yourself bigger.", 2.0), ("Cky, dark mode.", 2.2), ("Make yourself 90% transparent.", 2.6),
-        ("Make yourself solid.", 2.0), ("Make your highlights green.", 2.0), ("Reset yourself.", 2.2)]),
+        ("Make yourself solid.", 2.0), ("Make your highlights green.", 2.0), ("Make yourself normal.", 2.2)]),
 }
 
 
