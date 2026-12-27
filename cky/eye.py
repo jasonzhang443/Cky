@@ -1,0 +1,571 @@
+"""The live watcher. It follows the screen as continuous video and keeps a list of what is on it.
+
+Three threads run while a session is on:
+  watch  grabs frames without pause and marks which parts changed and which are in motion
+  read   finds lines of text in the newest frame and recognises only the ones not seen before
+  tree   asks Windows for the names and positions of the controls in the front window
+Frames stay in memory, on this PC. Only the text description ever goes to the model.
+"""
+import difflib
+import os
+import re
+import sys
+import threading
+import time
+from collections import OrderedDict, deque
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import cv2
+import mss
+import numpy as np
+
+TILE = 16
+
+
+@dataclass(frozen=True)
+class Item:
+    kind: str      # "text", or a control type such as "button"
+    text: str
+    x: int         # centre, in screen pixels
+    y: int
+    w: int
+    h: int
+    id: int = 0
+
+    def line(self) -> str:
+        return f'{self.id} {self.kind} "{self.text}" at {self.x},{self.y}'
+
+
+MANY = {"text", "cell", "list item", "tree item", "link"}  # kinds that a screen can hold hundreds of
+BAR = "bar"  # the kind of a taskbar, Dock or menu bar icon
+
+
+def label(*names, identifier=None) -> str:
+    """The best name an app gives a control. The app's internal name is a last resort, marked as such."""
+    for name in names:
+        if isinstance(name, str):
+            # Icon fonts put private symbols where the name should be.
+            name = " ".join(re.sub(r"[\ue000-\uf8ff\u200b-\u200f\ufeff\ufffc]", " ", name).split())
+            if name:
+                return name[:120]
+    if isinstance(identifier, str) and re.search(r"[A-Za-z]{3}", identifier) and not re.match(r"_NS:|.*\d{4}", identifier):
+        return f"(id {identifier[:60]})"
+    return ""
+
+
+def norm(text: str) -> str:
+    return re.sub(r"[^\w]+", " ", text.lower()).strip()
+
+
+def text_lines(gray: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """Boxes around lines of text, for normal text and for headings."""
+    small = _lines(gray)
+    third = cv2.resize(gray, None, fx=1 / 3, fy=1 / 3, interpolation=cv2.INTER_AREA)
+    corners = np.array([(x, y, x + w, y + h) for x, y, w, h in small], np.int32).reshape(-1, 4)
+    keep, large = np.ones(len(small), bool), []
+    for x, y, w, h in _lines(third):
+        x, y, w, h = x * 3, y * 3, w * 3, h * 3
+        if h < 27:
+            continue
+        inside = (corners[:, 0] >= x - 6) & (corners[:, 1] >= y - 6) & \
+            (corners[:, 2] <= x + w + 6) & (corners[:, 3] <= y + h + 6)
+        # At this size a paragraph also looks like one box, but its own lines are much lower than the box.
+        heights = (corners[:, 3] - corners[:, 1])[inside]
+        if len(heights) == 0 or heights.max() > 0.5 * h:
+            large.append((x, y, w, h))
+            keep &= ~inside
+    return [b for b, k in zip(small, keep) if k] + large
+
+
+def _lines(gray: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """Boxes that look like runs of text: dense fine edges, wider than a gap between words."""
+    edges = cv2.morphologyEx(gray, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
+    edges = (edges > 32).astype(np.uint8)
+    # Borders of buttons, fields and tables are long straight steps in brightness. Letters have gaps.
+    # Without removing them, a border joins everything inside it into one box.
+    down = np.zeros_like(gray)
+    across = np.zeros_like(gray)
+    cv2.absdiff(gray[1:], gray[:-1], dst=down[1:])
+    cv2.absdiff(gray[:, 1:], gray[:, :-1], dst=across[:, 1:])
+    lines = cv2.morphologyEx((down > 8).astype(np.uint8), cv2.MORPH_OPEN, np.ones((1, 45), np.uint8)) | \
+        cv2.morphologyEx((across > 8).astype(np.uint8), cv2.MORPH_OPEN, np.ones((28, 1), np.uint8))
+    edges[cv2.dilate(lines, np.ones((3, 3), np.uint8)) > 0] = 0
+    marks = cv2.dilate(edges, np.ones((1, 11), np.uint8))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(marks)
+    return [(int(x), int(y), int(w), int(h)) for x, y, w, h, area in stats[1:]
+            if 7 <= h <= 72 and w >= 12 and w >= 0.6 * h and area > 0.25 * w * h]
+
+
+def rows(items: list[Item]) -> str:
+    """Items as the model reads them: one line per row of the screen, left to right."""
+    out, row, at = [], [], None
+    for i in sorted(items, key=lambda i: (i.y, i.x)):
+        if at is None or i.y - at > 8:
+            if row:
+                out.append((at, row))
+            row, at = [], i.y
+        row.append(i)
+    if row:
+        out.append((at, row))
+    return "\n".join(f"y{y}: " + " | ".join(
+        f"{i.id}@{i.x} {'' if i.kind == 'text' else i.kind + ' '}{i.text}".rstrip()
+        for i in sorted(row, key=lambda i: i.x)) for y, row in out)
+
+
+class Reader:
+    """Text recognition with a memory, so an unchanged line costs nothing."""
+
+    def __init__(self, remember: int = 6000):
+        from rapidocr import RapidOCR
+        from rapidocr.ch_ppocr_rec.typings import TextRecInput
+
+        def engine(threads, **more):
+            return RapidOCR(params={"Global.log_level": "error", **more,
+                                    "EngineConfig.onnxruntime.intra_op_num_threads": threads})._load_rec_model()
+        # A few lines are quickest with every core on it. Many lines are quickest with one core each.
+        self._few, self._many, self._input = engine(-1), engine(1), TextRecInput
+        # About four times as fast and nearly as accurate, for windows full of new text.
+        self._quick = engine(1, **{"Rec.model_path": str(Path(__file__).parent / "models" / "PP-OCRv6_rec_tiny.onnx")})
+        self.doubtful = OrderedDict()  # lines read only by the quick one, to be read again when there is time
+        self._pool = ThreadPoolExecutor(min(4, os.cpu_count() or 1), "read")
+        self.seen, self.remember = OrderedDict(), remember
+
+    def read(self, crops: list[np.ndarray]) -> list[str]:
+        keys = [(c.shape[:2], hash(c.tobytes())) for c in crops]
+        new = {k: c for k, c in zip(keys, crops) if k not in self.seen}
+        if new:
+            if len(new) <= 4:
+                texts = [self._one(self._few, c) for c in new.values()]
+            else:
+                texts = []
+                for key, (text, sure) in zip(new, self._pool.map(self._quickly, new.values())):
+                    texts.append(text)
+                    if not sure:
+                        self.doubtful[key] = None
+                while len(self.doubtful) > self.remember:
+                    self.doubtful.popitem(last=False)
+            self.seen.update(zip(new, texts))
+        for key in keys:
+            self.seen.move_to_end(key)
+        out = [self.seen[k] for k in keys]
+        while len(self.seen) > self.remember:
+            self.seen.popitem(last=False)
+        return out
+
+    def _one(self, recognise, crop: np.ndarray) -> str:
+        text, score = self._scored(recognise, crop)
+        return text if score >= 0.6 else ""
+
+    def _scored(self, recognise, crop: np.ndarray) -> tuple[str, float]:
+        got = recognise(self._input(img=[crop], return_word_box=False))
+        return got.txts[0].strip(), float(got.scores[0])
+
+    def _quickly(self, crop: np.ndarray) -> tuple[str, bool]:
+        """The text, and whether it is as good as the careful recogniser would give."""
+        text, score = self._scored(self._quick, crop)
+        # A misread digit in a price or a date does the most harm, so those must be clearer.
+        if score < (0.98 if re.search(r"\d", text) else 0.95):
+            return self._one(self._many, crop), True
+        return text, score >= 0.99
+
+    def in_doubt(self, crop: np.ndarray) -> bool:
+        return (crop.shape[:2], hash(crop.tobytes())) in self.doubtful
+
+    def check(self, crops: list[np.ndarray]) -> list[tuple[str, str]]:
+        """Read doubtful lines again carefully. Gives the text before and after for each."""
+        out = []
+        for crop, text in zip(crops, self._pool.map(lambda c: self._one(self._many, c), crops)):
+            key = (crop.shape[:2], hash(crop.tobytes()))
+            out.append((self.seen.get(key, ""), text))
+            self.seen[key] = text
+            self.doubtful.pop(key, None)
+        return out
+
+    def knows(self, crop: np.ndarray) -> bool:
+        return (crop.shape[:2], hash(crop.tobytes())) in self.seen
+
+
+class Scene:
+    """What is on screen now. Items keep their number while they stay in place."""
+
+    def __init__(self):
+        self.items: list[Item] = []
+        self.title = ""
+        self._texts: list[Item] = []
+        self._controls: list[Item] = []
+        self._next = 1
+        self.changed = threading.Condition()
+
+    def update(self, texts=None, controls=None, title=None, corrected=None):
+        """corrected maps misread text to what it really says, so that those items keep their numbers."""
+        with self.changed:
+            if corrected:
+                self.items = [replace(i, text=corrected[i.text]) if i.kind == "text" and i.text in corrected else i
+                              for i in self.items]
+            if texts is not None:
+                self._texts = texts
+            if controls is not None:
+                self._controls = controls
+            if title is not None:
+                self.title = title
+            self.items = self._number(self._merge())
+            self.changed.notify_all()
+
+    def _merge(self) -> list[Item]:
+        out = [self._named_by_text(c) for c in self._controls]
+        named = [(c, norm(c.text)) for c in out]
+        for t in self._texts:
+            said = norm(t.text)
+            covered = any(abs(t.x - c.x) <= c.w / 2 and abs(t.y - c.y) <= c.h / 2 and said in name
+                          for c, name in named)
+            if said and not covered:
+                out.append(t)
+        return sorted(out, key=lambda i: (i.y // 12, i.x))
+
+    def _named_by_text(self, c: Item) -> Item:
+        """A button whose app gives it no name takes the words seen on it."""
+        if c.kind == "field" or c.h > 80 or c.text and not c.text.startswith("(id "):
+            return c
+        words = " ".join(t.text for t in self._texts if abs(t.x - c.x) <= c.w / 2 and abs(t.y - c.y) <= c.h / 2)
+        return replace(c, text=words[:120]) if words else c
+
+    def _number(self, fresh: list[Item]) -> list[Item]:
+        old = {}
+        for i in self.items:
+            old.setdefault((i.kind, i.text), []).append(i)
+        out = []
+        for i in fresh:
+            same = old.get((i.kind, i.text), [])
+            match = next((o for o in same if abs(o.x - i.x) <= 12 and abs(o.y - i.y) <= 12), None)
+            if match:
+                same.remove(match)
+                number = match.id
+            else:
+                number, self._next = self._next, self._next + 1
+            out.append(Item(i.kind, i.text, i.x, i.y, i.w, i.h, number))
+        return out
+
+    def matches(self, target) -> list[Item]:
+        """Items a target refers to. A number means that item; words mean the closest text."""
+        items = self.items
+        if isinstance(target, int) or re.fullmatch(r"\[?\d+\]?", str(target).strip()):
+            number = int(str(target).strip(" []"))
+            found = [i for i in items if i.id == number]
+            if found or isinstance(target, int):
+                return found
+        want = norm(str(target))
+        if not want:
+            return []
+        # Taskbar and Dock icons share names with windows and buttons, and are always there, so words would
+        # find them while the real thing is still on its way. They answer to their number only.
+        items = [i for i in items if i.kind != BAR]
+        for test in (lambda t: t == want, lambda t: t.startswith(want + " "),
+                     lambda t: f" {want} " in f" {t} ",
+                     lambda t: t.replace(" ", "") == want.replace(" ", ""),
+                     # Forgive misread letters, never numbers: "Row 2" is not a misread "Row 3".
+                     lambda t: re.findall(r"\d", t) == re.findall(r"\d", want)
+                     and difflib.SequenceMatcher(None, t, want).ratio() >= 0.86):
+            found = [i for i in items if test(norm(i.text))]
+            if found:
+                controls = [i for i in found if i.kind not in ("text", "document", "window", "pane")]
+                return controls or found
+        return []
+
+    def describe(self, limit: int = 400, from_y: float | None = None) -> str:
+        """What is on screen. When that is a lot, buttons and the like come first, then text and cells from the top."""
+        items = [i for i in self.items if from_y is None or i.y >= from_y]
+        extra = len(items) - limit
+        if extra > 0:
+            order = sorted(items, key=lambda i: (i.kind in MANY, i.y, i.x))
+            items, left_out = order[:limit], order[limit:]
+        text = f"Front window: {self.title or 'unknown'}\n" + rows(items)
+        if extra > 0:
+            text += (f"\n({extra} more items are not listed, from y {min(i.y for i in left_out)} to "
+                     f"{max(i.y for i in left_out)}. Words still find them. To list them, look with from_y.)")
+        return text if items else text + "(no readable text or controls)"
+
+    def appeared(self, words: str, before: list[Item], title_before: str) -> bool:
+        """Whether exactly these words are on screen now and were not before."""
+        want = norm(words)
+
+        def has(items, title):
+            return any(f" {want} " in f" {t} " for t in (norm(title or ""), *(norm(i.text) for i in items if i.kind != BAR)))
+        return len(want) > 2 and has(self.items, self.title) and not has(before, title_before)
+
+    def changes(self, before: list[Item], title_before: str) -> str:
+        items = self.items
+        old, new = {(i.id, i.text) for i in before}, {i.id for i in items}
+        added = [i for i in items if (i.id, i.text) not in old]  # new, or read better than before
+        gone = [i for i in before if i.id not in new]
+        if len(added) > 0.6 * max(1, len(items)) or self.title != title_before:
+            return "The screen now:\n" + self.describe()
+        if not added and not gone:
+            return "Nothing readable changed on screen."
+        text = "New on screen:\n" + (rows(added) or "(nothing)")
+        if gone:
+            text += "\nNo longer there: " + ", ".join(str(i.id) for i in gone[:80])
+        return text
+
+
+def inside(area: dict, point) -> bool:
+    return area["left"] <= point[0] < area["left"] + area["width"] and \
+        area["top"] <= point[1] < area["top"] + area["height"]
+
+
+def main_screen(front=None, current=None) -> dict:
+    """The display to watch, in the units the pointer uses: the one that front, a point, is on.
+
+    Without that it stays with the current one, or takes the primary one.
+    """
+    with mss.MSS() as grabber:
+        mons = grabber.monitors[1:]
+        areas = [{k: m[k] for k in ("left", "top", "width", "height")} for m in mons]
+        return pick_screen(areas, front, current)
+
+
+def pick_screen(areas: list[dict], front, current) -> dict:
+    if front and (found := next((a for a in areas if inside(a, front)), None)):
+        return found
+    # The primary display is the one at the origin.
+    return current if current in areas else next((a for a in areas if a["left"] == a["top"] == 0), areas[0])
+
+
+class Eye:
+    RETRY_S = 1.0
+    RECHECK_S = 1.0  # how often to look whether the display was changed; one look takes about 1 ms
+
+    def __init__(self, reader=None, tree=None, fps: int = 30):
+        self.scene = Scene()
+        self.fps, self._reader, self._tree = fps, reader, tree
+        self.area = main_screen()
+        self.front = None            # the middle of the front window, when known
+        self.on, self._closed = threading.Event(), False
+        self._news = threading.Condition()
+        self._frame, self._frame_at, self._frame_area = None, 0.0, self.area
+        self.last_change = 0.0       # last change outside restless areas
+        self.last_any = 0.0          # last change anywhere
+        self._restless = self._held = None  # areas that kept changing lately, and as they were before an act
+        self._held_until = 0.0
+        self.read_up_to = 0.0        # the scene covers every change before this moment
+        self.moving = np.zeros((1, 1), bool)
+        self._frame_times = deque(maxlen=120)
+        self.on_error = lambda text: None
+        self.ignore = list           # returns boxes (x, y, w, h) to leave out: our own windows
+
+    @property
+    def width(self) -> int:
+        return self.area["width"]
+
+    @property
+    def height(self) -> int:
+        return self.area["height"]
+
+    def start(self):
+        for work in (self._watch, self._read, *([self._follow_tree] if self._tree else [])):
+            threading.Thread(target=self._guard, args=(work,), daemon=True).start()
+
+    def _guard(self, work):
+        """Keep a watcher going. A locked screen or a system prompt makes capture fail for a while."""
+        failed = 0
+        while not self._closed:
+            began = time.monotonic()
+            try:
+                work()
+            except Exception as e:  # capture, recognition and accessibility errors have no common type
+                # Forget what was on screen, so that nothing gets clicked where it used to be.
+                # Trouble with the controls does not make the text wrong, and the other way round.
+                self.scene.update(controls=[], texts=None if work == self._follow_tree else [])
+                failed = 1 if time.monotonic() - began > 10 else failed + 1
+                if failed == 3:
+                    self.on_error(f"I can't follow the screen right now, but I keep trying: {type(e).__name__}: {e}")
+                time.sleep(self.RETRY_S)
+
+    def close(self):
+        self._closed = True
+        self.on.set()
+
+    @property
+    def frame_rate(self) -> float:
+        times = list(self._frame_times)
+        return (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 else 0.0
+
+    def _watch(self):
+        last, bursts, busy, area, checked = None, None, None, self.area, 0.0
+        with mss.MSS() as grabber:
+            while not self._closed:
+                if not self.on.is_set():
+                    last = None
+                    self._frame_times.clear()
+                    self.on.wait()
+                started = time.perf_counter()
+                front = self.front
+                away = front is not None and not inside(area, front)
+                if started - checked > (0.2 if away else self.RECHECK_S):
+                    checked, now = started, main_screen(front, area)
+                    if now != area:
+                        # Another display, size or scale: every old position is wrong now.
+                        self.area = area = now
+                        last = None
+                        self.scene.update(texts=[], controls=[])
+                shot = np.array(grabber.grab(area))
+                if shot.shape[1] != area["width"]:  # a Retina screen: work in the units the pointer uses
+                    shot = cv2.resize(shot, (area["width"], area["height"]), interpolation=cv2.INTER_AREA)
+                for x, y, w, h in self.ignore():
+                    x, y = x - area["left"], y - area["top"]
+                    shot[max(0, y):max(0, y + h), max(0, x):max(0, x + w)] = 0
+                gray = cv2.cvtColor(shot, cv2.COLOR_BGRA2GRAY)
+                self._frame_times.append(started)
+                if last is None or last.shape != gray.shape:
+                    tiles = np.ones((-(-gray.shape[0] // TILE), -(-gray.shape[1] // TILE)), bool)
+                    bursts, busy = np.zeros(tiles.shape, np.float32), np.zeros(tiles.shape, np.float32)
+                    self._restless, self._held_until = busy > 1, 0.0
+                else:
+                    diff = (cv2.absdiff(gray, last) > 12).astype(np.uint8)
+                    diff = cv2.copyMakeBorder(diff, 0, -gray.shape[0] % TILE, 0, -gray.shape[1] % TILE,
+                                              cv2.BORDER_CONSTANT)
+                    h, w = diff.shape[0] // TILE, diff.shape[1] // TILE
+                    tiles = cv2.resize(diff.astype(np.float32), (w, h), interpolation=cv2.INTER_AREA) > 0
+                    # A tile that keeps changing for about a second is video or animation.
+                    bursts = bursts * 0.96 + tiles
+                    # Spinners, tickers and text that streams in change less often, and move on a little each time.
+                    # What happens during an act is its own doing, so that does not count.
+                    if started >= self._held_until:
+                        near = cv2.dilate(tiles.astype(np.uint8), np.ones((9, 9), np.uint8))
+                        busy = busy * 0.98 + near * 0.02
+                        # Text that streams in goes on beside where it was a moment ago.
+                        self._restless = cv2.dilate((busy > 0.12).astype(np.uint8), np.ones((5, 25), np.uint8)) > 0
+                last, moving = gray, bursts > 14
+                if tiles.any():
+                    with self._news:
+                        self._frame, self._frame_at, self.moving, self._frame_area = shot, started, moving, area
+                        self.last_any = started
+                        restless = self._held if started < self._held_until else self._restless
+                        if (tiles & ~moving & ~restless).any():
+                            self.last_change = started
+                        self._news.notify_all()
+                time.sleep(max(0.001, 1 / self.fps - (time.perf_counter() - started)))
+
+    def _read(self):
+        reader = self._reader = self._reader or Reader()
+        done_at = 0.0
+        while not self._closed:
+            with self._news:
+                self._news.wait_for(lambda: self._closed or self._frame_at > done_at, timeout=1)
+                if self._closed or self._frame_at <= done_at:
+                    continue
+                frame, at, moving, area = self._frame, self._frame_at, self.moving, self._frame_area
+            bgr = frame[:, :, :3]
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGRA2GRAY)
+            boxes = [b for b in text_lines(gray)
+                     if not moving[min((b[1] + b[3] // 2) // TILE, moving.shape[0] - 1),
+                                   min((b[0] + b[2] // 2) // TILE, moving.shape[1] - 1)]]
+            crops = [np.ascontiguousarray(bgr[max(0, y - 2):y + h + 2, max(0, x - 1):x + w + 1])
+                     for x, y, w, h in boxes]
+            known = [i for i, c in enumerate(crops) if reader.knows(c)]
+            fresh = [i for i, c in enumerate(crops) if not reader.knows(c)]
+            fresh.sort(key=lambda i: crops[i].shape[1])
+            texts = dict(zip(known, reader.read([crops[i] for i in known])))
+            overtaken = False
+            for start in range(0, len(fresh), 8):
+                batch = fresh[start:start + 8]
+                texts.update(zip(batch, reader.read([crops[i] for i in batch])))
+                self._publish(boxes, texts, area)
+                if self.last_change > at and start + 8 < len(fresh):
+                    overtaken = True  # the screen moved on; what was read so far is remembered
+                    break
+            if not fresh:
+                self._publish(boxes, texts, area)
+            done_at = at
+            if overtaken:
+                continue
+            self.read_up_to = at
+            doubtful = [i for i, c in enumerate(crops) if reader.in_doubt(c)]
+            for start in range(0, len(doubtful), 4):
+                batch = doubtful[start:start + 4]
+                pairs = reader.check([crops[i] for i in batch])
+                texts.update({i: now for i, (_, now) in zip(batch, pairs)})
+                if corrected := {was: now for was, now in pairs if was != now}:
+                    self._publish(boxes, texts, area, corrected)
+                if self._frame_at > at:
+                    break  # something new to read first; the rest stays in doubt until then
+
+    def _publish(self, boxes, texts, area, corrected=None):
+        if area is not self.area:
+            return  # read from a display that has changed since
+        left, top = area["left"], area["top"]
+        self.scene.update(corrected=corrected, texts=[
+            Item("text", text, x + w // 2 + left, y + h // 2 + top, w, h)
+            for i, text in sorted(texts.items()) if len(norm(text)) >= 1
+            for x, y, w, h in (boxes[i],)])
+
+    def _follow_tree(self):
+        seen, title, area, again, read_at = -1.0, None, None, [], 0.0
+        self._tree.open()
+        while not self._closed:
+            if not self.on.is_set():
+                self.on.wait()
+            now_title, self.front = self._tree.title(), self._tree.middle()
+            now = time.monotonic()
+            changed = self.last_change != seen or now_title != title or area is not self.area
+            if self.last_any > read_at + 1:
+                again = again or [0]  # a restless area may hold controls too, but once a second is enough
+            if changed or again and now > again[0]:
+                # Apps can list their controls later than they draw them, so look again twice.
+                again = [now + 0.6, now + 2.5] if changed else again[1:]
+                seen, title, area, read_at = self.last_change, now_title, self.area, time.perf_counter()
+                self.scene.update(controls=self._tree.controls(area), title=title)
+            time.sleep(0.05)
+
+    def before_act(self):
+        """Remember what keeps changing by itself, so settle() can tell it from what the act causes."""
+        self._held = self._restless
+        self._held_until = float("inf") if self._held is not None else 0.0
+
+    def after_act(self):
+        """The act's effects may still be showing for a moment, unless settle() sees them out first."""
+        self._held_until = min(self._held_until, time.perf_counter() + 2)
+
+    def settle(self, stop, quiet: float = 0.12, limit: float = 1.5, start: float = 0.25) -> None:
+        """Wait for an action to take effect: a change begins, then stops, and has been read."""
+        try:
+            self._settle(stop, quiet, limit, start)
+        finally:
+            self._held_until = 0.0
+
+    def _settle(self, stop, quiet, limit, start):
+        began = time.perf_counter()
+        while not stop.is_set():
+            now, change = time.perf_counter(), self.last_change
+            if now - began > limit:
+                return
+            if change < began:
+                # Any change so far was in a restless area. Read that too, but do not wait for it to rest.
+                if now - began > start and (self.last_any < began or self.read_up_to > began or now - began > 2 * start):
+                    return
+            elif now - change > quiet and self.read_up_to >= change:
+                return
+            time.sleep(0.008)
+
+    def wait_for(self, target, seconds: float, stop) -> list[Item]:
+        """React as soon as something appears, without asking the model."""
+        end = time.perf_counter() + seconds
+        while not stop.is_set():
+            found = self.scene.matches(target)
+            left = end - time.perf_counter()
+            if found or left <= 0:
+                return found
+            with self.scene.changed:
+                self.scene.changed.wait(min(left, 0.05))
+        return []
+
+
+def make_eye() -> Eye:
+    if sys.platform == "win32":
+        from .windows_tree import WindowsTree
+        return Eye(tree=WindowsTree())
+    if sys.platform == "darwin":
+        from .mac_tree import MacTree
+        return Eye(tree=MacTree())
+    return Eye()

@@ -1,0 +1,73 @@
+# Changes
+
+Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
+
+## 0.3.0
+- Teach Cky your own phrases: "when I say good morning, open Slack and open Chrome".
+- Tell it things to remember: "remember that my manager is Priya". "What have you learned?" lists them, and "forget ..." removes them.
+- "What can you do?" shows examples in the bar.
+- "Talk lighthouse" is taken as "type lighthouse", which is what was said.
+
+## 0.2.1
+- Steps now run while Claude is still writing the next ones.
+- When a request is finished and the screen proves it, Cky says so at once, without waiting for a second answer from Claude. With a stand-in for Claude at realistic speed, a one-click request took 1.8 s instead of 2.7 s, and one with seven steps 2.1 s instead of 3.7 s. Not measured with the live model yet.
+
+## 0.2.0
+- A new look: a rounder bar, dark or light like your system, and an orange and purple pointer.
+- Change the look by asking, while it runs: "make yourself bigger", "change your text to What next?", "make yourself blue", "undo that".
+- Mac: turning the microphone off could freeze the window. The microphone now runs in a process of its own. Not tested with a real microphone yet.
+- Windows: Cky has its own pointer too, so yours stays free. It presses buttons, links and fields without your mouse, and borrows yours for an instant for the rest. Pressing without your mouse has not been tested on a real Windows PC yet.
+- Moving your mouse no longer stops the work. Typing in another app pauses it.
+
+## 0.1.20
+- The app is now called Cky. Settings from its earlier names carry over.
+- Mac: Cky has its own pointer that moves in curves, and tries to leave yours alone. Not proven yet.
+- Claude is connected with your own Anthropic API key.
+- "Hey Cky, stop" stops at once. "Zoom in" no longer waits 2.5 s for more words.
+
+## 0.1.19
+- Mac: the bar no longer disappears behind other apps.
+- Very full screens: buttons and tabs are always listed, and Claude is told what was left out.
+
+## 0.1.18
+- Works offline after the first start, except for Claude.
+- Speech files are kept as plain files, which Windows handles better.
+
+## 0.1.17
+- Windows: "switch to" now brings other programs to the front. Tested under Wine.
+
+## 0.1.16
+- "Switch to Chrome" and "go back to Slack" go to the open window.
+
+## 0.1.15
+- Clicks next to spinners and streaming text settle in about 0.17 s, down from 1.5 s.
+
+## 0.1.14
+- Many more commands run without Claude, such as "scroll down three times" and "search YouTube for ...".
+
+## 0.1.13
+- Follows the front window to a second display.
+
+## 0.1.12
+- A new window full of text is read in about 0.7 s, down from about 0.9 s.
+
+## 0.1.11
+- The Windows taskbar and the Mac Dock can be used.
+
+## 0.1.10
+- Buttons without a name are listed with their tooltip or the words on them.
+
+## 0.1.9
+- Handles a display that is swapped, resized or rescaled.
+
+## 0.1.7 and 0.1.8
+- Stopping is more dependable, also while you talk over running work.
+
+## 0.1.2 to 0.1.6
+- Reads large text, reads several lines at once, and sends Claude a shorter description of the screen.
+
+## 0.1.1
+- From the last word to text in about 0.44 s, down from 1.17 s, with synthetic speech.
+
+## 0.1.0
+- First version.

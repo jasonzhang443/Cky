@@ -1,0 +1,128 @@
+"""Runs the real watcher, pointer and keyboard against a real window. Needs a display."""
+import os
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+if sys.platform != "win32" and not os.environ.get("DISPLAY"):
+    pytest.skip("no display", allow_module_level=True)
+
+from cky.check import Practice
+from cky.eye import make_eye
+from cky.hands import Hands, Stopped, Watcher
+from cky.runner import Runner
+
+
+@pytest.fixture(scope="module")
+def eye():
+    e = make_eye()
+    e.on.set()
+    e.start()
+    yield e
+    e.close()
+
+
+@pytest.fixture
+def desk(eye):
+    w = Practice()
+    hands = Hands()
+    assert eye.wait_for("Continue", 10, hands.stop), eye.scene.describe()
+    yield w, Runner(eye, hands, None)
+    w.p.kill()
+    w.p.wait()
+    time.sleep(0.3)
+
+
+def test_fills_in_and_clicks_a_button_that_appears_later(desk):
+    w, r = desk
+    r.run([{"do": "click", "target": "Full name"}, {"do": "type", "text": "Ada Lovelace"},
+           {"do": "click", "target": "Continue"}, {"do": "click", "target": "Confirm seats"},
+           {"do": "wait_for", "target": "Seats confirmed", "seconds": 5}])
+    w.expect("text", "Ada Lovelace")
+    w.expect("clicked", "Confirm seats")
+
+
+def test_scroll_and_missing_target(desk):
+    w, r = desk
+    r.run([{"do": "scroll", "target": "Row number 3 in the list", "direction": "down", "amount": 3}])
+    w.expect("scrolled")
+    with pytest.raises(ValueError, match="not on screen"):
+        r.run([{"do": "click", "target": "Purple elephant"}])
+
+
+def test_moving_the_mouse_takes_over_and_our_own_moves_do_not(desk):
+    _, r = desk
+    hits = []
+    watcher = Watcher(r.hands, lambda: hits.append(1), lambda: hits.append("esc"))
+    watcher.start()
+    time.sleep(0.3)
+    r.run([{"do": "click", "target": "Continue"}, {"do": "drag", "x": 300, "y": 700, "to_x": 700, "to_y": 740}])
+    time.sleep(0.2)
+    assert hits == []
+    time.sleep(0.5)
+    if sys.platform != "win32":  # someone else's pointer movement
+        for x in range(400, 520, 10):
+            subprocess.run(["xdotool", "mousemove", str(x), "900"], check=True)
+        time.sleep(0.2)
+        assert 1 in hits
+        subprocess.run(["xdotool", "key", "--delay", "50", "Escape", "Escape"], check=True)
+        time.sleep(0.2)
+        assert "esc" in hits
+    watcher.close()
+
+
+def test_follows_a_changed_display(desk, eye, monkeypatch):
+    full = dict(eye.area)
+    item = eye.scene.matches("Continue")[0]
+    # As if the main display now started 100 further right and down, and were smaller.
+    small = {"left": 100, "top": 100, "width": 1200, "height": 900}
+    try:
+        monkeypatch.setattr("cky.eye.main_screen", lambda *a: dict(small))
+        time.sleep(1.3)
+        assert eye.area == small and (eye.width, eye.height) == (1200, 900)
+        found = eye.wait_for("Continue", 5, desk[1].hands.stop)
+        assert found and abs(found[0].x - item.x) <= 3 and abs(found[0].y - item.y) <= 3
+        with pytest.raises(ValueError, match="outside the screen"):
+            desk[1].run([{"do": "click", "x": 1500, "y": 500}])
+    finally:
+        monkeypatch.setattr("cky.eye.main_screen", lambda *a: full)
+        time.sleep(1.3)
+    assert eye.area == full and eye.wait_for("Continue", 5, desk[1].hands.stop)
+
+
+def test_stop_is_quick_and_releases_keys(desk):
+    _, r = desk
+    threading.Timer(0.3, r.hands.halt).start()
+    t = time.perf_counter()
+    with pytest.raises(Stopped):
+        r.run([{"do": "wait", "seconds": 5}])
+    assert time.perf_counter() - t < 0.45
+    with pytest.raises(Stopped):
+        r.run([{"do": "type", "text": "no"}])
+    assert not r.hands._held_keys and not r.hands._held_buttons
+
+
+def test_settles_quickly_next_to_a_spinner(eye):
+    from busy import WINDOW
+    hands = Hands()
+    w = subprocess.Popen([sys.executable, "-c", WINDOW, "10"])
+    try:
+        assert eye.wait_for("Count 0", 10, hands.stop)
+        time.sleep(4)
+        took = []
+        for n, y in ((1, 250), (2, 650), (3, 250)):  # the second one slides for 0.6 s before it shows its result
+            eye.before_act()
+            began = time.perf_counter()
+            hands.click(400, y)
+            eye.settle(hands.stop)
+            took.append(time.perf_counter() - began)
+            assert eye.scene.matches(f"Count {n}")
+            time.sleep(1)
+        assert took[0] < 1 and took[2] < 1 and took[1] > 0.6, took
+    finally:
+        w.kill()
+        w.wait()
+        time.sleep(0.3)

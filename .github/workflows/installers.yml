@@ -1,0 +1,147 @@
+name: Installers
+
+# Builds the Mac and Windows installers, installs each one on a real machine and tries it. Started by hand only.
+#
+# The installers contain Claude Code. Whoever hands them out must first agree to Anthropic's Commercial Terms, and
+# anyone can download the results of a run in a public repository. So they are only kept when "share" is ticked.
+on:
+  workflow_dispatch:
+    inputs:
+      share:
+        description: Keep the installers and put them in a draft release (only after agreeing to Anthropic's Commercial Terms)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CKY_BUILD_CACHE: ${{ github.workspace }}/.cache
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/rcodesign
+          key: rcodesign-0.29.0-macos
+      - name: Get the signing tool
+        run: command -v rcodesign || cargo install apple-codesign --version 0.29.0 --locked
+      - name: Build
+        env:
+          CERT: ${{ secrets.CKY_MAC_CERT }}
+        run: |
+          if [ -n "$CERT" ]; then
+            printf '%s\n' "$CERT" > "$RUNNER_TEMP/cert.pem"
+            export CKY_MAC_CERT="$RUNNER_TEMP/cert.pem"
+          fi
+          uv run --no-project --python 3.12 python packaging/build.py mac
+      - name: Install like a person would
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint /tmp/disk -nobrowse
+          cp -R /tmp/disk/Cky.app /Applications/
+          hdiutil detach /tmp/disk
+          codesign --verify --strict --verbose=2 /Applications/Cky.app
+          codesign -d -r- /Applications/Cky.app
+      - name: Load every part
+        run: /Applications/Cky.app/Contents/MacOS/Cky -m cky.parts
+      - name: Start it
+        run: |
+          open /Applications/Cky.app
+          sleep 25
+          screencapture -x started.png || true
+          pgrep -f Cky.app/Contents/MacOS/Cky
+          cat ~/Library/Logs/Cky.log || true
+          codesign --verify --strict /Applications/Cky.app # still whole after it has run
+      - name: Self-test (GitHub's Macs may not allow screen or mouse control)
+        continue-on-error: true
+        run: /Applications/Cky.app/Contents/MacOS/Cky -m cky.check --no-model
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-results
+          path: started.png
+      - uses: actions/upload-artifact@v4
+        if: inputs.share
+        with:
+          name: mac-installer
+          path: dist/*.dmg
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - name: Get the installer maker
+        run: |
+          choco install nsis -y --no-progress
+          "C:\Program Files (x86)\NSIS" >> $env:GITHUB_PATH
+      - name: Build
+        run: uv run --no-project --python 3.12 python packaging/build.py windows
+      - name: Install like a person would
+        run: |
+          $setup = (Get-Item dist\*Setup.exe).FullName
+          Start-Process $setup -ArgumentList /S -Wait
+          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Cky
+      - name: Load every part
+        run: |
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\Cky\Cky.exe" -ArgumentList "-m cky.parts" -Wait -PassThru -NoNewWindow -RedirectStandardOutput parts.txt -RedirectStandardError parts-errors.txt
+          Get-Content parts.txt, parts-errors.txt
+          exit $p.ExitCode
+      - name: Self-test
+        run: |
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\Cky\Cky.exe" -ArgumentList "-X utf8 -m cky.check --no-model" -Wait -PassThru -NoNewWindow -RedirectStandardOutput check.txt -RedirectStandardError check-errors.txt
+          Get-Content check.txt, check-errors.txt
+          exit $p.ExitCode
+      - name: Start it
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Programs\Cky\Cky.exe"
+          Start-Sleep 25
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+          $i.Save("$pwd\started.png")
+          Get-Content "$env:APPDATA\Cky\Cky.log" -ErrorAction SilentlyContinue
+          Get-Process Cky
+      - name: Remove it
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Programs\Cky\Uninstall Cky.exe" -ArgumentList /S -Wait
+          Start-Sleep 15
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Cky\Cky.exe") { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-results
+          path: |
+            started.png
+            check.txt
+      - uses: actions/upload-artifact@v4
+        if: inputs.share
+        with:
+          name: windows-installer
+          path: dist/*.exe
+
+  release:
+    if: inputs.share
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: "*-installer"
+          path: files
+          merge-multiple: true
+      - run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' cky/__init__.py)
+          gh release create "v$version" files/* --draft --title "Cky $version" --target "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}

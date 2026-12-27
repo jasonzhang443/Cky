@@ -1,0 +1,232 @@
+"""Tests the app on this computer and writes a short report. Run: python -m cky.check
+
+It opens its own practice window and only works inside that window. Please leave the mouse alone
+while it runs. The report holds timings and pass/fail lines, and nothing from your screen.
+"""
+import json
+import platform
+import queue
+import statistics
+import subprocess
+import sys
+import threading
+import time
+
+from . import NAME, __version__
+from .config import Settings, data_dir, host_app
+
+
+class Practice:
+    def __init__(self):
+        self.p = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "cky.practice"], stdout=subprocess.PIPE, encoding="utf-8")
+        self.q = queue.Queue()
+        threading.Thread(target=lambda: [self.q.put(line.strip().split("|")) for line in self.p.stdout],
+                         daemon=True).start()
+        self.expect("ready", timeout=20)
+
+    def expect(self, kind, value=None, timeout=8) -> float:
+        end = time.monotonic() + timeout
+        while (left := end - time.monotonic()) > 0:
+            try:
+                e = self.q.get(timeout=left)
+            except queue.Empty:
+                break
+            if e[0] == kind and value in (None, e[1]):
+                return float(e[2])
+        raise AssertionError(f"never saw {kind} {value or ''}")
+
+    def close(self):
+        self.p.kill()
+        self.p.wait()
+
+
+class Quiet:
+    """Stands in for the interface and records when the model finishes."""
+
+    def __init__(self):
+        self.done, self.text = threading.Event(), ""
+
+    def busy(self, on):
+        if not on:
+            self.done.set()
+
+    def notes(self):
+        return ""
+
+    def reply(self, text):
+        self.text = text
+
+    def failed(self, text):
+        self.text = "FAILED: " + text
+
+    def status(self, text):
+        pass
+
+    def draw(self, shapes):
+        pass
+
+    def approval(self, summary):
+        return False
+
+
+class Stages:
+    def __init__(self):
+        self.ms = {}
+
+    def add(self, stage, started):
+        ms = round((time.perf_counter() - started) * 1000)
+        self.ms.setdefault(stage, []).append(ms)
+        return ms
+
+
+def run(with_model: bool = True) -> tuple[list[str], bool]:
+    lines, good = [], True
+
+    def note(ok, name, detail=""):
+        nonlocal good
+        good &= bool(ok)
+        lines.append(f"{'PASS' if ok else 'FAIL'}  {name}{': ' + detail if detail else ''}")
+        print(lines[-1], flush=True)
+
+    lines.append(f"{NAME} {__version__} on {platform.platform()}, {platform.processor() or platform.machine()}, "
+                 f"Python {platform.python_version()}")
+    print(lines[0], flush=True)
+    if sys.platform == "darwin":
+        from .mac_tree import missing_permissions
+        if missing := missing_permissions():
+            note(False, "macOS permissions", "turn on " + " and ".join(missing) + f" for {host_app()}, then run this again")
+            return lines, False
+    from .eye import make_eye
+    from .hands import Hands
+    from .runner import Runner
+
+    problems = []
+    eye, hands = make_eye(), Hands(Settings.load().own_pointer)
+    eye.on_error = problems.append
+    borrowed = []
+    step = "the text field"
+    hands.on_borrow = lambda: borrowed.append(step)
+    hands.changed_since = lambda moment: eye.last_change > moment
+    if hands.pointer:
+        eye._tree.target = hands.pointer.app
+    start = tuple(hands.mouse.position)
+    eye.on.set()
+    eye.start()
+    window = Practice()
+    try:
+        found = eye.wait_for("Continue", 20, hands.stop)
+        note(found, "the live watcher reads the practice window")
+        if not found:
+            lines.extend(problems)
+            return lines, False
+        if sys.platform in ("win32", "darwin"):
+            end = time.monotonic() + 3  # an app can list its controls later than it draws them
+            while not (kinds := {i.kind for i in eye.scene.items} - {"text"}) and time.monotonic() < end:
+                time.sleep(0.05)
+            note(kinds, "control names from the system", ", ".join(sorted(kinds)))
+        r = Runner(eye, hands, None)
+        r.run([{"do": "click", "target": "Full name"}])
+        step = "typing"
+        r.run([{"do": "type", "text": "Ada LÖVE 42"}])
+        window.expect("text", "Ada LÖVE 42")
+        note(True, "typing with accents")
+        step = "a button"
+        r.run([{"do": "click", "target": "Continue"}, {"do": "click", "target": "Confirm seats"},
+               {"do": "wait_for", "target": "Seats confirmed", "seconds": 5}])
+        window.expect("clicked", "Confirm seats")
+        note(True, "clicks a button that appears later")
+        step = "scrolling"
+        r.run([{"do": "scroll", "target": "Row number 3 in the list", "direction": "down", "amount": 3}])
+        window.expect("scrolled")
+        note(True, "scrolling")
+        if hands.pointer:
+            now = tuple(hands.mouse.position)
+            # Fields and buttons must never need the person's pointer. Scrolling may, for an instant.
+            note(max(abs(a - b) for a, b in zip(start, now)) < 2 and set(borrowed) <= {"scrolling"},
+                 "your own pointer was left alone",
+                 f"from {start[0]:.0f},{start[1]:.0f} to {now[0]:.0f},{now[1]:.0f}, "
+                 f"borrowed for: {', '.join(borrowed) or 'nothing'}")
+            spot = eye.scene.matches("Flash")[0]
+            if sys.platform == "darwin":
+                pid, over, _ = hands.pointer._at(spot.x, spot.y)
+                hands.pointer._mouse(pid, over, spot.x, spot.y, "left", 1, "")
+                try:
+                    window.expect("clicked", "Flash", timeout=2)
+                    note(True, "a click sent to the app itself")
+                except AssertionError:
+                    note(True, "a click sent to the app itself", f"it had no effect; {NAME} does not depend on it")
+            hands.click(spot.x, spot.y, real=True)
+            window.expect("clicked", "Flash")
+            back = tuple(hands.mouse.position)
+            note(max(abs(a - b) for a, b in zip(now, back)) < 2, "borrowing your pointer and putting it back",
+                 f"from {now[0]:.0f},{now[1]:.0f} to {back[0]:.0f},{back[1]:.0f}")
+            step, before = "a later click", len(borrowed)
+            shown = eye.wait_for("Changed 2 times", 3, hands.stop) or eye.wait_for("Changed 1 times", 1, hands.stop)
+            earlier = 2 if shown and "2" in shown[0].text else 1
+        else:
+            earlier = 0
+        clicks, reads = [], []
+        for _ in range(12):
+            began = time.perf_counter()
+            r.run([{"do": "click", "target": "Flash"}])
+            clicks.append((window.expect("clicked", "Flash") - began) * 1000)
+            changed = window.expect("shown")
+            value = f"Changed {len(reads) + 1 + earlier} times"
+            assert eye.wait_for(value, 5, hands.stop), f"never read {value!r}"
+            reads.append((time.perf_counter() - changed) * 1000)
+        if hands.pointer:
+            note(len(borrowed) == before, "pressing a button 12 times without your pointer",
+                 f"borrowed {len(borrowed) - before} times")
+        note(True, "command to click", f"{statistics.median(clicks):.0f} ms median, {max(clicks):.0f} ms worst")
+        note(True, "screen change to text read", f"{statistics.median(reads):.0f} ms median, {max(reads):.0f} ms worst")
+        note(True, "live watcher", f"{eye.frame_rate:.0f} frames per second at {eye.width}x{eye.height}")
+        from .ear import Microphone
+        waits, trouble = [], []
+        for _ in range(10):  # the sound itself is thrown away
+            sound, began = threading.Event(), time.perf_counter()
+            ear = Microphone(16000, 480, lambda data: sound.set(), lambda why: (trouble.append(why), sound.set()))
+            heard = sound.wait(10)
+            waits.append((time.perf_counter() - began) * 1000)
+            ear.close()
+            ear.process.wait(3)
+            if trouble or not heard:
+                break
+        note(heard and not trouble, "microphone on and off 10 times",
+             trouble[0] if trouble else f"{statistics.median(waits):.0f} ms median to start")
+        if with_model:
+            from . import account
+            from . import brain as brains
+            settings = Settings.load()
+            account.prepare(settings)
+            if not account.signed_in():
+                note(False, "Claude", f"not signed in. Open {NAME}, press the button that connects Claude, then run this again")
+            else:
+                stages, quiet = Stages(), Quiet()
+                b = brains.ClaudeCodeBrain(settings, r, quiet, stages)
+                b.start()
+                time.sleep(6)
+                for ask in ("Click the Flash button in the practice window.", "Click Flash again."):
+                    quiet.done.clear()
+                    began = time.perf_counter()
+                    b.ask(ask)
+                    finished = quiet.done.wait(60)
+                    note(finished and not quiet.text.startswith("FAILED"), "Claude task",
+                         f"{time.perf_counter() - began:.1f} s in all. {quiet.text[:200]}")
+                    window.expect("clicked", "Flash")
+                note(True, "Claude timings in ms", json.dumps(stages.ms))
+                b.close()
+    except (AssertionError, ValueError, subprocess.TimeoutExpired) as e:
+        note(False, "stopped early", str(e))
+    finally:
+        window.close()
+        eye.close()
+    lines.extend(problems)
+    return lines, good and not problems
+
+
+if __name__ == "__main__":
+    report, ok = run("--no-model" not in sys.argv)
+    path = data_dir() / "check-report.txt"
+    path.write_text("\n".join(report) + "\n", "utf-8")
+    print(f"\n{'All good.' if ok else 'Something needs attention.'} Report saved to {path}")
+    sys.exit(0 if ok else 1)

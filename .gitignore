@@ -1,0 +1,16 @@
+# Private to the author's own copy. Never publish these.
+personal_account.py
+RUNLOG.md
+release.sh
+
+__pycache__/
+.pytest_cache/
+.venv/
+dist/
+*.zip
+*.dmg
+*.exe
+*.log
+.DS_Store
+.env
+*.pem

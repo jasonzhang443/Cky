@@ -1,0 +1,198 @@
+"""Simple commands that run on this PC straight away, with no model call.
+
+on_screen(words) says how many items on screen match, so a click only runs locally when exactly
+one does. parse() returns steps only when it is sure of the whole sentence. Anything else goes to the model.
+"""
+import re
+import sys
+from urllib.parse import quote_plus
+
+# The app's name, Cky, and what speech recognition writes for it. Real words count only after "hey" or before a pause.
+CALLED = re.compile(r"^(?:(?:hey|ok|okay)[\s,]+(?:cky|c\.? ?k\.? ?y|sky|kai|kye|ski)|cky|c\.? ?k\.? ?y|sky(?=[,.!]))\b[\s,.!]*", re.I)
+FILLER = re.compile(
+    r"^(?:(?:hey|ok|okay|um|uh|so|now|please|just|can you|could you|would you|will you|"
+    r"go ahead and|i want you to|i'd like you to|let's)\b[\s,]*)+", re.I)
+SHORTCUTS = {
+    "copy": "ctrl+c", "copy that": "ctrl+c", "copy this": "ctrl+c", "paste": "ctrl+v", "paste it": "ctrl+v",
+    "paste that": "ctrl+v", "cut": "ctrl+x", "undo": "ctrl+z", "undo that": "ctrl+z", "redo": "ctrl+y",
+    "save": "ctrl+s", "save it": "ctrl+s", "save this": "ctrl+s", "select all": "ctrl+a",
+    "select everything": "ctrl+a", "new window": "ctrl+n", "delete the last word": "ctrl+backspace", "new tab": "ctrl+t", "open a new tab": "ctrl+t", "open new tab": "ctrl+t",
+    "close tab": "ctrl+w", "close this tab": "ctrl+w", "close the tab": "ctrl+w", "next tab": "ctrl+tab",
+    "previous tab": "ctrl+shift+tab", "reopen tab": "ctrl+shift+t", "reopen the last tab": "ctrl+shift+t",
+    "refresh": "f5", "refresh the page": "f5", "reload": "f5", "reload the page": "f5", "go back": "alt+left",
+    "go forward": "alt+right", "zoom in": "ctrl++", "zoom out": "ctrl+-", "full screen": "f11",
+    "minimize": "win+down", "minimize this": "win+down", "maximize": "win+up", "maximize this": "win+up",
+    "show desktop": "win+d", "show the desktop": "win+d", "switch window": "alt+tab", "switch windows": "alt+tab",
+    "close window": "alt+f4", "close this window": "alt+f4", "close the window": "alt+f4", "mute": "mute",
+    "unmute": "mute", "play": "playpause", "pause": "playpause", "pause the music": "playpause",
+    "play the music": "playpause", "next song": "nexttrack", "skip this song": "nexttrack",
+    "previous song": "previoustrack", "take a screenshot": "win+printscreen", "page down": "pagedown",
+    "page up": "pageup", "scroll to the top": "ctrl+home", "go to the top": "ctrl+home", "go to the tab": "ctrl+home",  # misheard
+    "scroll to the bottom": "ctrl+end", "go to the bottom": "ctrl+end",
+}
+# Other ways to say a shortcut. The whole phrase must fit, so "undo the changes I made" still goes to the model.
+_THE = r"(?: (?:the|this|that|it|my))?"
+VARIANTS = [(re.compile(p), said) for p, said in (
+    (rf"minimize{_THE}(?: window)?", "minimize"), (rf"maximize{_THE}(?: window)?", "maximize"),
+    (rf"(?:close|exit){_THE} window", "close window"), (rf"close{_THE}(?: current)? tab", "close tab"),
+    (r"(?:go to |switch to )?(?:the )?next tab", "next tab"),
+    (r"(?:go to |switch to )?(?:the )?(?:previous|last) tab", "previous tab"),
+    (r"(?:reopen|restore)(?: (?:the|that))?(?: (?:last|closed|last closed))? tab", "reopen tab"),
+    (r"(?:open )?(?:a )?new tab", "new tab"), (r"(?:open )?(?:a )?new window", "new window"),
+    (rf"(?:refresh|reload){_THE}(?: page)?", "refresh"), (r"go back(?: a page| one page)?", "go back"),
+    (r"go forward(?: a page| one page)?", "go forward"),
+    (r"zoom (in|out)(?: a (?:little|bit|little bit))?", "zoom {}"),
+    (r"(?:un)?mute(?: (?:it|that|the (?:sound|volume|audio|computer)))?", "mute"),
+    (r"(?:pause|play|resume)(?: (?:it|that|the (?:music|song|video)))?", "pause"),
+    (r"(?:play |skip to )?(?:the )?next (?:song|track)|skip (?:this|the) (?:song|track)", "next song"),
+    (r"(?:play )?(?:the )?previous (?:song|track)", "previous song"),
+    (rf"copy{_THE}", "copy"), (rf"cut{_THE}", "cut"), (rf"paste{_THE}(?: (?:here|there))?", "paste"),
+    (rf"undo{_THE}", "undo"), (rf"redo{_THE}", "redo"), (rf"save{_THE}(?: file)?", "save"),
+    (r"select (?:all|everything)(?: of (?:it|this|that))?", "select all"),
+    (r"(?:delete|erase|remove) (?:the |that )?last word", "delete the last word"),
+    (r"show (?:me )?(?:the |my )?desktop", "show desktop"),
+    (r"(?:scroll|go) (?:all the way |back )?(?:to the )?(top|bottom)(?: of (?:the|this) page)?", "go to the {}"),
+    (r"scroll all the way up", "go to the top"), (r"scroll all the way down", "go to the bottom"),
+    (r"scroll (up|down) (?:a|one) page", "page {}"))]
+TIMES = {"twice": 2, "two times": 2, "three times": 3, "four times": 4, "five times": 5, "ten times": 10,
+         **{f"{n} times": n for n in range(2, 21)}}
+MAC = {"redo": "cmd+shift+z", "go back": "cmd+[", "go forward": "cmd+]", "full screen": "ctrl+cmd+f",
+       "delete the last word": "alt+backspace", "show desktop": "f11", "show the desktop": "f11", "take a screenshot": "cmd+shift+3",
+       "scroll to the top": "cmd+up", "go to the top": "cmd+up", "go to the tab": "cmd+up", "scroll to the bottom": "cmd+down",
+       "go to the bottom": "cmd+down"}
+
+
+def mac_shortcuts() -> dict[str, str]:
+    out = {}
+    for said, keys in SHORTCUTS.items():
+        keys = {"f5": "cmd+r", "alt+tab": "cmd+tab", "alt+f4": "cmd+w", "win+down": "cmd+m",
+                "win+up": "ctrl+cmd+f"}.get(keys, keys)
+        if keys.startswith("ctrl+") and "tab" not in keys and "cmd" not in keys:
+            keys = "cmd+" + keys[5:]
+        out[said] = keys
+    return out | MAC
+
+
+if sys.platform == "darwin":
+    SHORTCUTS = mac_shortcuts()
+SPOKEN_KEYS = {"command": "cmd", "option": "alt", "control": "ctrl", "windows": "win", "page up": "pageup", "page down": "pagedown",
+               "return": "enter", "space bar": "space", "spacebar": "space"}
+# "type up a summary" asks for writing, not for those exact letters.
+COMPOSING = re.compile(r"^(?:a|an|the|up|out|in|my|your|some|something|it|this|that|about)\b", re.I)
+AGAIN = {"again", "do it again", "do that again", "one more time", "once more"}
+STOP = {"stop", "stop it", "stop stop", "stop now", "cancel", "cancel that", "wait stop", "halt", "never mind"}
+APPROVE = {"approve", "approve it", "yes approve", "yes approve it", "i approve"}
+# A longer answer starting like this changes the request, so the step on the card must not go ahead as it was.
+CHANGES = {"no", "dont", "wait", "actually", "instead", "change", "make"}
+DECLINE = {"no", "cancel", "cancel it", "decline", "dont", "do not", "stop"}
+
+
+def plain(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s+#-]", "", text.lower())).strip()
+
+
+# "Type lighthouse" was heard as "Talk lighthouse". Real talk goes on with to, about and the like.
+TYPE_MISHEARD = re.compile(r"^(?:talk|typed|tight|tipe)\s+(?!(?:to|with|about|me|us|through|over|like|in|up|down|more|less|it|and|then)\b)(?=\w)", re.I)
+
+
+def said_to_us(text: str) -> str:
+    """The plain words without our name, so that "Hey Cky, stop" is as good as "stop"."""
+    return plain(CALLED.sub("", text.strip()))
+
+
+def unfinished(text: str) -> bool:
+    """True when a phrase clearly continues, so the next phrase should be joined to it."""
+    return plain(text) not in SHORTCUTS and bool(re.search(r"(?:,|\b(?:and|then|to|the|a|an|for|with|in|on|of|or|open|type|click|my))$",
+                          text.strip().rstrip("."), re.I))
+
+
+def _one(text: str, find_app, on_screen) -> list[dict] | None:
+    text = TYPE_MISHEARD.sub("type ", FILLER.sub("", text.strip()).strip().rstrip(".!?,").strip())
+    if not re.match(r"type\b", text, re.I):  # what follows "type" is typed as it was said
+        text = re.sub(r"(?:,?\s*\b(?:please|for me|now|right now|thanks|thank you))+$", "", text, flags=re.I)
+    low = plain(text)
+    if low in SHORTCUTS:
+        return [{"do": "key", "keys": SHORTCUTS[low]}]
+    for pattern, said in VARIANTS:
+        if m := pattern.fullmatch(low):
+            return [{"do": "key", "keys": SHORTCUTS[said.format(*m.groups())]}]
+    if m := re.fullmatch(r"(?:go|switch) to (?:the )?tab (?:number )?([1-8])", low):
+        return [{"do": "key", "keys": f"{'cmd' if sys.platform == 'darwin' else 'ctrl'}+{m[1]}"}]
+    if m := re.fullmatch(r"(?:turn (?:it|the volume|the sound|the music) )(up|down)(?: (a little|a bit|a lot|more))?", low):
+        return [{"do": "key", "keys": f"volume{m[1]}", "times": {"a little": 2, "a bit": 2, "a lot": 10}.get(m[2], 5)}]
+    if low in ("louder", "quieter"):
+        return [{"do": "key", "keys": "volumeup" if low == "louder" else "volumedown", "times": 5}]
+    if m := re.fullmatch(r"(?:turn (?:the |it )?)?(?:volume )?(up|down)(?: the volume)?", low):
+        if "volume" in low:
+            return [{"do": "key", "keys": f"volume{m[1]}", "times": 5}]
+    if m := re.fullmatch(r"(?:keep |continue )?scroll(?:ing)? (up|down|left|right)"
+                         r"(?: (a little bit|a little more|a bit more|a little|a bit|a lot|some more|more))?(?: (.+))?", low):
+        if m[3] and m[3] not in TIMES:
+            return None
+        size = 2 if (m[2] or "").startswith(("a bit", "a little")) else 20 if m[2] == "a lot" else 6
+        amount = min(50, size * TIMES.get(m[3], 1))
+        return [{"do": "scroll", "direction": m[1], "amount": amount}]
+    if m := re.fullmatch(r"(?:press|hit) (?:the )?(.+?)(?: key)?(?: (twice|\w+ times))?", low):
+        if m[2] and m[2] not in TIMES:
+            return None
+        keys = m[1]
+        for spoken, name in SPOKEN_KEYS.items():
+            keys = re.sub(rf"\b{spoken}\b", name, keys)
+        keys = re.sub(r"\s*(?:\+|\bplus\b|\s)\s*", "+", keys.strip())
+        from .hands import parse_combo
+        try:
+            parse_combo(keys)
+        except ValueError:
+            # "press the save button" and "hit continue" mean something to click.
+            name = re.sub(r" button$", "", m[1])
+            return [{"do": "click", "target": name}] if on_screen(name) == 1 and not m[2] else None
+        return [{"do": "key", "keys": keys, "times": TIMES.get(m[2], 1)}]
+    if m := re.fullmatch(r"(?:open|go to|visit)\s+(?:https?://)?((?:[\w-]+\.)+[a-z]{2,}(?:/\S*)?)", text, re.I):
+        return [{"do": "open", "target": "https://" + m[1].lower()}]
+    if m := re.fullmatch(r"(?:google|search (?:the web|google|online) for)\s+(.+)", text, re.I):
+        return [{"do": "open", "target": "https://www.google.com/search?q=" + quote_plus(m[1])}]
+    if m := re.fullmatch(r"search (?:on )?youtube for\s+(.+)", text, re.I):
+        return [{"do": "open", "target": "https://www.youtube.com/results?search_query=" + quote_plus(m[1])}]
+    if m := re.fullmatch(r"(?:find|search for|look for)\s+(.+?)\s+(?:on|in) (?:this|the) (?:page|document)", text, re.I):
+        return [{"do": "key", "keys": "cmd+f" if sys.platform == "darwin" else "ctrl+f"}, {"do": "wait", "seconds": 0.2},
+                {"do": "type", "text": m[1]}]
+    if m := re.fullmatch(r"(?:open|launch|start)(?: up)?\s+(.+)", text, re.I):
+        if find_app(m[1]):
+            return [{"do": "open", "target": m[1]}]
+    if m := re.fullmatch(r"(?:(?:switch|switch back|go|go back|take me) to|bring up)\s+(?:the )?(.+?)(?: (?:app|window))?", text, re.I):
+        if find_app(m[1]):
+            return [{"do": "switch", "target": m[1]}]
+    if m := re.fullmatch(r"(double[- ]?click|right[- ]?click|click|tap|select)(?: on)?(?: the)?\s+(.+?)"
+                         r"(?: (?:button|link|tab|icon|menu))?( twice)?", low):
+        if on_screen(m[2]) == 1:
+            step = {"do": "click", "target": m[2]}
+            if m[1].startswith("double"):
+                step["count"] = 2
+            if m[3]:
+                return [step, {"do": "settle"}, dict(step)]
+            if m[1].startswith("right"):
+                step["button"] = "right"
+            return [step]
+    if m := re.fullmatch(r"type[,:]?\s+(.+)", text, re.I | re.S):
+        if not COMPOSING.match(m[1]):
+            return [{"do": "type", "text": m[1].strip("\"“”")}]
+    return None
+
+
+def parse(text: str, find_app, on_screen=lambda words: 0) -> list[dict] | None:
+    text = FILLER.sub("", CALLED.sub("", text.strip()))
+    parts = re.split(r",?\s+(?:and then|then|and)\s+|[.;]\s+(?=\w)", text.strip())
+    if len(parts) > 1:
+        steps = []
+        for part in parts:
+            got = _one(part, find_app, on_screen)
+            if got is None:
+                # "type salt and pepper" is one command; a mixed sentence is for the model.
+                verb = re.match(r"type\b", text, re.I)
+                others = any(_one(p, find_app, on_screen) for p in parts[1:])
+                return _one(text, find_app, on_screen) if verb and not others and not re.search(r"\bthen\b|[.;]\s", text) else None
+            if steps and steps[-1]["do"] in ("open", "switch"):
+                steps.append({"do": "settle"})
+            steps += got
+        return steps
+    return _one(text, find_app, on_screen)

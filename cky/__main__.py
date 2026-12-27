@@ -1,0 +1,200 @@
+import sys
+import threading
+import time
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QFontDatabase
+from PySide6.QtWidgets import QApplication
+
+from . import NAME, account
+from . import brain as brains
+from .apps import Apps, keep_consoles_hidden
+from .config import Settings, Timings, data_dir, host_app
+from .eye import make_eye
+from .focus import Focus
+from .hands import Hands, Watcher
+from .look import Looks, skin
+from .runner import Runner
+from .session import Session
+from .taught import Taught
+from .ui import Bar, Bridge, Cursor, Overlay, ratio
+from .voice import Voice
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName(NAME)
+    app.setQuitOnLastWindowClosed(False)
+    settings, timings, ui = Settings.load(), Timings(), Bridge()
+    settings.save()  # leaves a file with every setting in it, ready to edit
+    account.prepare(settings)
+    keep_consoles_hidden()
+
+    bar, overlay = Bar(), Overlay()
+    eye, hands, apps = make_eye(), Hands(settings.own_pointer), Apps()
+    eye.fps = settings.watch_fps
+    overlay.area = lambda: eye.area
+    eye.on_error = ui.failed.emit
+    eye.ignore = lambda: [bar.box] if bar.box else []
+
+    def before_click(x, y):
+        if bar.covers(x, y):
+            ui.aside.emit(x, y)
+            time.sleep(0.08)
+
+    runner = Runner(eye, hands, apps, before_click)
+
+    # Session talks to the interface only through these thread-safe signals.
+    class Screenside:
+        status, said, reply, failed = ui.status.emit, ui.said.emit, ui.reply.emit, ui.failed.emit
+        busy, draw, ask = ui.busy.emit, ui.draw.emit, ui.ask.emit
+
+    looks = Looks(data_dir() / "look.json", ui.look.emit, QFontDatabase.families())
+    session, cursor = Session(runner, Screenside, timings, looks, Taught(data_dir() / "taught.json")), None
+    if hands.pointer:
+        cursor = Cursor()
+        ui.glide.connect(cursor.glide)
+        ui.tap.connect(cursor.tap)
+        ui.busy.connect(cursor.keep)
+        hands.on_glide, hands.on_tap = ui.glide.emit, ui.tap.emit
+        hands.on_borrow = lambda: ui.status.emit("Borrowing your pointer for a moment. This only answers to the real one.")
+        hands.changed_since = lambda moment: eye.last_change > moment
+        # macOS often cannot name the front app when that is Chrome or built like it, so it is never asked.
+        eye._tree.target = lambda: hands.pointer.app() if session.working else hands.pointer.front()
+    session.brain = brains.ClaudeCodeBrain(settings, runner, session, timings)
+
+    def dress(*_):
+        look, dark, before = looks.now, app.styleHints().colorScheme() == Qt.ColorScheme.Dark, bar.look
+        new = skin(look, dark)
+        bar.set_look(look, dark)
+        overlay.wear(new)
+        if cursor:
+            cursor.wear(new)
+            if (look.pointer, look.pointer_scale) != (before.pointer, before.pointer_scale) and bar.box and not cursor.isVisible():
+                # Otherwise the change would only be seen the next time it works.
+                x, y, w, h = bar.box
+                below = y < app.primaryScreen().availableGeometry().center().y() * ratio()
+                cursor.glide([(x + w / 2, y + h + 50 if below else y - 70)])
+
+    dress()
+    ui.look.connect(dress)
+    app.styleHints().colorSchemeChanged.connect(dress)
+    bar.expand_clicked.connect(lambda: looks.restyle({"compact": False}))
+    voice = Voice(settings, session.heard, ui.voice.emit, timings)
+
+    ui.status.connect(bar.show_status)
+    ui.said.connect(bar.show_said)
+    ui.reply.connect(bar.show_status)
+    ui.failed.connect(bar.show_failed)
+    ui.busy.connect(bar.set_busy)
+    ui.draw.connect(overlay.set_shapes)
+    ui.ask.connect(bar.show_question)
+    ui.aside.connect(bar.move_aside)
+    ui.account.connect(bar.set_account)
+
+    def toggle_mic():
+        voice.set_on(not voice.on.is_set())
+
+    def voice_state(state, detail):
+        if state == "lost":
+            voice.lost()
+            return
+        if state == "idle":
+            if not session.working:
+                voice.set_on(False)
+            return
+        bar.set_voice(state, detail)
+
+    def hotkey():
+        # The same keys start a session and stop it.
+        if session.working:
+            session.stop("Stopped.")
+        elif bar.isVisible() and voice.on.is_set():
+            voice.set_on(False)
+            bar.hide()
+            eye.on.clear()
+        else:
+            bar.show()
+            eye.on.set()
+            voice.set_on(True)
+
+    def check_account():
+        ok = account.signed_in()
+        ui.account.emit(ok)
+        return ok
+
+    def connected():
+        check_account()
+        session.brain.reconnect()
+        ui.status.emit("Connected to Claude. Ready.")
+
+    # A sign-in can run out while the app is open, so any failure is a reason to look again.
+    ui.failed.connect(lambda _: threading.Thread(target=check_account, daemon=True).start())
+
+    def screen_changed(*_):
+        overlay.set_shapes([])  # old drawings would point at the wrong places
+        QTimer.singleShot(300, lambda: (bar.place(), bar._remember_place()))
+
+    def follow_screen(*_):
+        app.primaryScreen().availableGeometryChanged.connect(screen_changed)
+        screen_changed()
+
+    app.primaryScreenChanged.connect(follow_screen)
+    follow_screen()
+
+    focus = Focus()
+    focus_timer = QTimer(interval=250, timeout=focus.remember)
+    focus_timer.start()
+
+    def typed(text):
+        if session.change_look(text) or session.learn(text):
+            return  # the keyboard stays here, for the next change
+        focus.give_back()
+        # Long enough for the watcher to list the window that is now in front.
+        QTimer.singleShot(200, lambda: session.submit(text))
+
+    ui.voice.connect(voice_state)
+    ui.toggle.connect(hotkey)
+    bar.mic_clicked.connect(toggle_mic)
+    bar.submitted.connect(typed)
+    bar.stopped.connect(lambda: session.stop("Stopped."))
+    bar.answered.connect(session.answer)
+    bar.sign_in.setText(account.BUTTON)
+    bar.sign_in_clicked.connect(lambda: account.sign_in(bar, connected))
+    bar.quit_clicked.connect(app.quit)
+
+    watcher = Watcher(hands, session.takeover, lambda: session.stop("Stopped."), bar.covers,
+                      settings.hotkey, ui.toggle.emit)
+    watcher.ignore_keys = lambda: bar.typing
+    session.brain.start()
+    threading.Thread(target=check_account, daemon=True).start()
+    bar.show()
+    missing = []
+    if sys.platform == "darwin":
+        from .mac_tree import missing_permissions
+        missing = missing_permissions()
+    if missing:
+        # Without these the stop keys and take-over would not work, so nothing else starts.
+        bar.show_failed(f"macOS needs your permission first. In System Settings, open Privacy & Security, turn on "
+                        f"{' and '.join(missing)} for {host_app()}, then quit and start {NAME} again.")
+        bar.entry.setEnabled(False)
+        return app.exec()
+    watcher.start()
+    eye.start()
+    eye.on.set()
+    keys = settings.hotkey.replace("<", "").replace(">", "").split("+")
+    if sys.platform == "darwin":
+        keys = [{"ctrl": "control", "alt": "option", "cmd": "command"}.get(k, k) for k in keys]
+    bar.show_word("ready", f" (press {' + '.join(k.capitalize() for k in keys)} to talk)")
+
+    code = app.exec()
+    hands.halt()
+    voice.set_on(False)
+    watcher.close()
+    eye.close()
+    session.brain.close()
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

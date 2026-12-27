@@ -1,0 +1,14 @@
+claude-agent-sdk==0.2.205
+PySide6_Essentials==6.12.1
+mss==10.2.0
+pynput==1.8.2
+sounddevice==0.5.6
+numpy==2.5.5
+faster-whisper==1.2.1
+rapidocr==3.10.1
+onnxruntime==1.32.0
+opencv-python-headless
+comtypes; sys_platform == "win32"
+pyobjc-framework-Quartz; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices; sys_platform == "darwin"
+pyobjc-framework-Cocoa; sys_platform == "darwin"
