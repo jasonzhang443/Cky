@@ -59,6 +59,61 @@ def norm(text: str) -> str:
     return re.sub(r"[^\w]+", " ", text.lower()).strip()
 
 
+SECRET = re.compile(r"\b(?:pass ?(?:word|code|phrase|key)s?|pin|pin code|cvv|cvc|security code|card number|social security|"
+                    r"(?:secret|api|private) key|(?:recovery|verification|one time|2fa|authenticator) (?:code|phrase|key)s?|"
+                    r"passwort|kennwort|contrase[nñ]a|mot de passe|senha|wachtwoord)\b|密码|密碼|パスワード|비밀번호")
+HIDDEN = "(hidden)"
+VALUE = re.compile(r"(\s*[:=]\s*)(\S.*)$")
+CARD = re.compile(r"\b\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{1,7}\b|\b\d{4}[ -]\d{6}[ -]\d{5}\b")
+
+
+def _code(word: str) -> bool:
+    """Whether this could be a password or a code: digits, or signs or capitals in the middle. Not a word or an address."""
+    core = word.strip(".,;:!?()\"'")
+    return len(core) >= 3 and not re.search(r"\w@\w+\.\w|://|^www\.", core) and \
+        bool(re.search(r"\d", core) or len(core) > 5 and re.search(r"[^\W_][^\w\s'’./&-]|[a-z][A-Z]", core))
+
+
+def without_codes(text: str) -> str:
+    return re.sub(r"\S+", lambda m: HIDDEN if _code(m[0]) else m[0], text)
+
+
+def hide_secrets(items: list[Item]) -> list[Item]:
+    """Takes passwords and the like that can be read on the screen out of the text: within a field for one, after its
+    label, and right beside or below that. The labels stay."""
+    labels = [i for i in items if i.kind in ("text", "field", "cell") and len(i.text) <= 80 and SECRET.search(norm(i.text))]
+    new = {}
+    for i in items:
+        if i.kind in ("text", "cell") and CARD.search(i.text):
+            new[id(i)] = CARD.sub(HIDDEN, i.text)
+    for l in labels:
+        if l.kind != "field" and (said := list(SECRET.finditer(l.text.lower()))):
+            end = said[-1].end()
+            before, after = l.text[:end], l.text[end:]
+            value = VALUE.match(after)
+            if value or without_codes(after) != after:
+                new[id(l)] = before + (value[1] + HIDDEN if value else without_codes(after))
+                continue
+        below = None
+        for i in items:
+            if i is l or i.kind not in ("text", "cell"):
+                continue
+            if l.kind == "field" and abs(i.x - l.x) <= l.w / 2 and abs(i.y - l.y) <= l.h / 2:
+                if not SECRET.search(norm(i.text)):
+                    new[id(i)] = HIDDEN
+            elif l.kind != "field" and len(l.text.split()) <= 5:
+                gap, down = i.x - i.w / 2 - (l.x + l.w / 2), i.y - l.y
+                if abs(down) <= max(i.h, l.h) * 0.6 and -4 <= gap < 300:
+                    colon = l.text.rstrip().endswith((":", "="))
+                    if colon and gap < 120 or without_codes(i.text) != i.text:
+                        new[id(i)] = HIDDEN if colon else without_codes(i.text)
+                elif 0 < down <= 60 and abs(i.x - i.w / 2 - (l.x - l.w / 2)) < 60 and (below is None or i.y < below.y):
+                    below = i
+        if below and id(below) not in new and len(below.text.split()) <= 4:
+            new[id(below)] = without_codes(below.text)
+    return [replace(i, text=new[id(i)]) if id(i) in new else i for i in items] if new else items
+
+
 def text_lines(gray: np.ndarray) -> list[tuple[int, int, int, int]]:
     """Boxes around lines of text, for normal text and for headings."""
     small = _lines(gray)
@@ -225,7 +280,7 @@ class Scene:
                           for c, name in named)
             if said and not covered:
                 out.append(t)
-        return sorted(out, key=lambda i: (i.y // 12, i.x))
+        return sorted(hide_secrets(out), key=lambda i: (i.y // 12, i.x))
 
     def _named_by_text(self, c: Item) -> Item:
         """A button whose app gives it no name takes the words seen on it."""

@@ -8,7 +8,6 @@ Frames go out only while a request is being worked on. They are cut to the part 
 out our own bar and places for passwords and card numbers. show() is called with every area that Claude gets.
 """
 import base64
-import re
 import threading
 import time
 from collections import deque
@@ -16,12 +15,10 @@ from collections import deque
 import cv2
 import numpy as np
 
-from .eye import TILE, norm
+from .eye import HIDDEN, SECRET, TILE, norm
 
-SECRET = re.compile(r"\b(?:pass ?(?:word|code|phrase|key)s?|pin|pin code|cvv|cvc|security code|card number|social security|"
-                    r"(?:secret|api|private) key|(?:recovery|verification|one time|2fa|authenticator) (?:code|phrase|key)s?|"
-                    r"passwort|kennwort|contrase[nñ]a|mot de passe|senha|wachtwoord)\b|密码|密碼|パスワード|비밀번호")
 KEEP_S = 3.0      # how far back a run of frames can go
+SMALL_S = 20.0    # the same for the small ones that only serve to notice a change
 EVERY_S = 0.12    # between the frames that are kept
 SHARP, SMALL, RUN = 1540, 980, 560  # the longest side when asked for, when sent along, and in a run of frames
 
@@ -30,6 +27,8 @@ def secret_boxes(items) -> list[tuple[int, int, int, int]]:
     """Where a password or the like may be, as left, top, right, bottom. Beside and below a label, or the field itself."""
     out = []
     for i in items:
+        if HIDDEN in i.text:
+            out.append((i.x - i.w // 2 - 6, i.y - i.h // 2 - 6, i.x + i.w // 2 + 6, i.y + i.h // 2 + 6))
         if len(i.text) > 80 or not SECRET.search(norm(i.text)):
             continue
         left, top, right, bottom = i.x - i.w // 2, i.y - i.h // 2, i.x + i.w // 2, i.y + i.h // 2
@@ -86,6 +85,57 @@ def areas_of(tiles: np.ndarray) -> list[tuple[int, int, int, int]]:
     return [(x * TILE, y * TILE, (x + w) * TILE, (y + h) * TILE) for x, y, w, h in boxes]
 
 
+def _steps(tiny: list) -> np.ndarray:
+    return np.stack([np.abs(b - a).max(2) for a, b in zip(tiny, tiny[1:])])
+
+
+def _likeness(a: np.ndarray, b: np.ndarray) -> float:
+    """How much two small frames show the same, 1 at most, wherever the camera has moved in between."""
+    up, side = (min(8, n // 4) for n in a.shape[:2])
+    middle = a[up:a.shape[0] - up, side:a.shape[1] - side].astype(np.float32)
+    if middle.std((0, 1)).max() < 4:  # one plain color
+        return 1.0 if np.abs(middle.mean((0, 1)) - b.mean((0, 1))).max() < 14 else 0.0
+    return float(cv2.matchTemplate(b.astype(np.float32), middle, cv2.TM_CCOEFF_NORMED).max())
+
+
+def something_happened(tiny: list) -> bool | None:
+    """Whether the newest of these small frames differs from the ones before by more than the usual movement there: another
+    scene in a video, or something new beside it. None if nothing was moving, so that any change counts."""
+    if len(tiny) < 5:
+        return None
+    steps = _steps(tiny)
+    usual, now = steps[:-1], steps[-1]
+    if ((usual > 8).sum((1, 2)) >= 2).sum() < 3:
+        return None
+    lively = cv2.dilate((usual > 8).any(0).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    if ((now > 12) & ~lively).sum() >= 3:
+        return True
+    moving = (usual > 8).any(0) | (now > 8)
+    rows, cols = np.nonzero(cv2.dilate(moving.astype(np.uint8), np.ones((3, 3), np.uint8)))
+    part = np.s_[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
+    large = min(np.ptp(rows), np.ptp(cols)) >= 9
+    if large:
+        shrink = max(1, -(-max(np.ptp(rows), np.ptp(cols)) // 48))
+        views = [cv2.blur(t[part], (shrink, shrink))[::shrink, ::shrink] for t in tiny]
+    for back in (1, 4):  # a cut, and one scene that fades into the next
+        if len(tiny) < 2 * back + 3:
+            break
+        if large:
+            like = [_likeness(a, b) for a, b in zip(views, views[back:])]
+            if back == 1:
+                step = like
+            # A camera that moves on fast also ends up elsewhere, but each frame is still much like the one before.
+            fades = back == 1 or np.mean(step[-back:]) < min(0.93, np.median(step[:-back]) - 0.04 - 2 * np.std(step[:-back]))
+            if fades and like[-1] < min(0.6, np.median(like[:-back]) - 0.25):
+                return True
+            continue
+        apart = [np.abs(b - a).max(2)[moving] for a, b in zip(tiny, tiny[back:])]
+        before = np.median([d.mean() for d in apart[:-back]])
+        if apart[-1].mean() > max(14, 2.8 * before) and (apart[-1] > 14).mean() > 0.4:
+            return True
+    return False
+
+
 class Sight:
     def __init__(self, eye, on: bool = True):
         self.eye, self.on = eye, on
@@ -95,6 +145,8 @@ class Sight:
         self.sent = 0                 # pictures since the last forget()
         self._active, self._closed = threading.Event(), False
         self._kept, self._secrets = deque(), deque()  # (when, frame, area) and (when, boxes)
+        self._small = deque()         # (when, small frame, area), for longer than the frames themselves
+        self._given = None            # the frame that was newest when Claude last got to know the screen
         self._shown, self._shown_area = None, None    # what Claude last saw of each tile
         self._lock, self._thread = threading.Lock(), None
 
@@ -112,6 +164,8 @@ class Sight:
         with self._lock:
             self._kept.clear()
             self._secrets.clear()
+            self._small.clear()
+            self._given = None
 
     def forget(self):
         """For a new conversation, which has seen nothing yet."""
@@ -124,15 +178,19 @@ class Sight:
                 eye._news.wait_for(lambda: eye._frame_at > last, timeout=0.1)
                 frame, at, area = eye._frame, eye._frame_at, eye._frame_area
             now = time.perf_counter()
+            tiny = self._tiny(frame) if frame is not None and at > last else None
             with self._lock:
                 if not self._active.is_set():
                     return
                 self._secrets.append((now, secret_boxes(eye.scene.items)))
-                if frame is not None and at > last:
+                if tiny is not None:
+                    self._small.append((at, tiny, area))
                     self._kept.append((at, frame, area))
                     last = at
                 while len(self._kept) > 1 and now - self._kept[0][0] > KEEP_S:
                     self._kept.popleft()
+                while now - self._small[0][0] > SMALL_S if self._small else False:
+                    self._small.popleft()
                 while len(self._secrets) > 1 and now - self._secrets[1][0] > KEEP_S + 1:
                     self._secrets.popleft()
             time.sleep(EVERY_S)
@@ -228,6 +286,7 @@ class Sight:
         """Pictures on screen that Claude has not seen yet, or not like this. Usually nothing, and then it costs nothing."""
         if not self.on or not self._active.is_set() or not (frame := self._newest()):
             return []
+        self._given = frame
         fresh = self._fresh(frame)
         if fresh.sum() < 3:
             return []
@@ -284,10 +343,13 @@ class Sight:
     def look(self, box=None, seconds: float = 0.0, until: str = "", stop=None) -> list[dict]:
         """What Claude asked to see: one sharp frame, or a run of frames over the next seconds.
 
-        until "change" or "still" ends the run early, once the area changes or has come to rest.
+        until "change" or "still" ends the run early, once the area changes or has come to rest. Changes since Claude last
+        got to know the screen count too, or it would miss what happened while it was thinking. Where something moves all
+        the time, such as a video, a change is another scene or something new beside it.
         """
         if not self.on:
             raise ValueError("The user has switched off pictures. Work from the text, or say what you can't see.")
+        last = self._given
         if not self._may():
             raise ValueError("The user did not agree to pictures. Work from the text, or say what you can't see.")
         if not (first := self._newest()):
@@ -298,28 +360,65 @@ class Sight:
         box = self._fit(box or (0, 0, first[1].shape[1], first[1].shape[0]), first[1])
         seconds = max(0.0, min(10.0, float(seconds)))
         if not seconds:
+            self._given = first
             return self._blocks([first], box, SHARP)
+        if until == "change" and last and last[2] is area:
+            first = last
         began, before, changed_at, frames = time.perf_counter(), first, None, [first]
-        while (now := time.perf_counter()) - began < seconds and not (stop and stop.is_set()) and self._active.is_set():
-            time.sleep(0.03)
-            got = self._frames(before[0] + 1e-6)
+        judged, end, moved = first[0], began + seconds, False
+        while (now := time.perf_counter()) < end and not (stop and stop()) and self._active.is_set():
+            got = self._frames(frames[-1][0] + 1e-6)
             if got and got[-1][2] is area:
                 frames += got
-                if self._differs(before, got[-1], box):
+            if until == "change":
+                for at, happened in self._judge(judged, box, area):
+                    judged = at
+                    if happened:
+                        changed_at = at
+                        break
+                    if happened is not None:
+                        moved = True
+                    elif moved:  # it came to rest
+                        moved, before = False, frames[-1]
+                if not changed_at and not moved and self._differs(before, frames[-1], box):
+                    changed_at = frames[-1][0]
+                if changed_at:
+                    break
+            elif len(frames) > 1 and before is not frames[-1]:
+                if self._differs(before, frames[-1], box):
                     changed_at = now
-                before = got[-1]
-            if until == "change" and changed_at or \
-                    until == "still" and now - max(changed_at or began, began) > 0.6:
+                before = frames[-1]
+            if until == "still" and now - max(changed_at or began, began) > 0.6:
                 break
-        # A frame from before the change makes the change itself visible.
-        count = 2 if until == "change" and changed_at else 8
+            time.sleep(0.03)
+        # What is new goes out once its text has been read, because only then it is known where a password may be.
+        while until == "change" and changed_at and frames[-1][0] < changed_at and time.perf_counter() < end + 2 \
+                and self._active.is_set():
+            frames += [f for f in self._frames(frames[-1][0] + 1e-6) if f[2] is area]
+            time.sleep(0.01)
+        if not self.on or not self._active.is_set():
+            raise ValueError("The user has switched off pictures. Work from the text, or say what you can't see.")
+        self._given = frames[-1]
         frames = [first, *(f for f in frames[1:] if f[2] is area)]
-        out = self._blocks(self._spread(frames, count), box, RUN if count == 8 else SMALL)
+        if until == "change" and changed_at:  # a frame from before the change makes the change itself visible
+            was = [f for f in frames if f[0] < changed_at - 0.05] or [first]
+            out = self._blocks([was[-1], frames[-1]], box, SMALL)
+        else:
+            out = self._blocks(self._spread(frames, 8), box, RUN)
         if until:
             happened = changed_at if until == "change" else now - max(changed_at or began, began) > 0.6
             out.insert(0, {"type": "text", "text": "It changed." if until == "change" and happened else
                            "It is still." if happened else f"That did not happen within {seconds:g} seconds."})
         return out
+
+    def _judge(self, since: float, box, area):
+        """For each small frame after that time: when it was, and what something_happened() makes of it."""
+        with self._lock:
+            all_ = [(at, tiny) for at, tiny, where in self._small if where is area]
+        part = self._tiles(box)
+        for n, (at, _) in enumerate(all_):
+            if at > since:
+                yield at, something_happened([tiny[part] for when, tiny in all_[:n + 1] if when > at - 2])
 
     @staticmethod
     def _differs(a, b, box) -> bool:

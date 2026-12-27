@@ -71,9 +71,40 @@ class Gallery(QWidget):
         p.drawText(SECRET[0] + 8, SECRET[1] + 24, "hunter2 shown")
 
 
+class Video(QWidget):
+    """A film that plays without end: a slow pan over hills with a boat. A click cuts to another scene."""
+
+    def __init__(self):
+        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+        self.setGeometry(100, 40, 980, 640)
+        day = photo(1800, 540)
+        night = np.ascontiguousarray(day[::-1, :, ::-1] // 2)
+        self.data = [day, night]
+        self.scenes = [QImage(d.data, 1800, 540, 5400, QImage.Format.Format_RGB888) for d in self.data]
+        self.scene, self.began = 0, time.monotonic()
+        self.timer = QTimer(self, interval=33, timeout=self.update)
+        self.timer.start()
+
+    def mousePressEvent(self, e):
+        self.scene = 1 - self.scene
+        print(time.perf_counter(), flush=True)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor("white"))
+        font = p.font()
+        font.setPixelSize(20)
+        p.setFont(font)
+        p.drawText(20, 30, "Visitors per month, the film")
+        t = time.monotonic() - self.began
+        p.drawImage(QPointF(10, 50), self.scenes[self.scene], QRectF(400 - abs((40 * t) % 800 - 400), 0, 960, 540))
+        p.setBrush(QColor("#d0342c"))
+        p.drawEllipse(QPointF(200 + 60 * t % 500, 400), 40, 20)
+
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    window = Gallery("moving" in sys.argv)
+    window = Video() if "video" in sys.argv else Gallery("moving" in sys.argv)
     window.show()
     print("ready", flush=True)
     app.exec()

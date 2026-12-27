@@ -2,6 +2,12 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.6.3
+- Claude notices a new scene in a playing video as soon as it comes, also when that happens while it is still thinking. Before, it could only watch for a fixed time, up to 10 seconds. In 120 made-up videos it found 113 of the scene changes, including all 90 hard cuts, with 6 false alarms in about 10 minutes. In a playing test video, the new scene was ready for Claude after 0.24 s. Slow fades can be missed.
+- Passwords, codes and card numbers that can be read on the screen are taken out of the text for Claude: in a field for one, after a label such as "Password:", and right beside or below it. One without a clear label can still be missed.
+- When you say something while Claude is watching the screen, it stops watching and listens.
+- Switching pictures off while Claude is watching ends that at once, and nothing more is sent.
+
 ## 0.6.2
 - Add-on for Claude Code: its window no longer keeps a record of the conversations. Your other Claude Code conversations are recorded as before.
 - Add-on: what you ask Cky to remember now reaches Claude there too.

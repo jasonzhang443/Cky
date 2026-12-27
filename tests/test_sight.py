@@ -14,7 +14,7 @@ import pytest
 if sys.platform != "win32" and not os.environ.get("DISPLAY"):
     pytest.skip("no display", allow_module_level=True)
 
-from cky.eye import Item, make_eye
+from cky.eye import HIDDEN, Item, hide_secrets, make_eye
 from cky.sight import Sight, secret_boxes
 from tests.gallery import CHART, DRAWING, PHOTO, SECRET, TRACK
 
@@ -23,7 +23,16 @@ AT = 100, 40  # where the window is
 
 @pytest.fixture(params=["still", "moving"])
 def seen(request):
-    window = subprocess.Popen([sys.executable, Path(__file__).with_name("gallery.py"), request.param], stdout=subprocess.PIPE)
+    yield from show(request.param)
+
+
+@pytest.fixture
+def film():
+    yield from show("video")
+
+
+def show(what):
+    window = subprocess.Popen([sys.executable, Path(__file__).with_name("gallery.py"), what], stdout=subprocess.PIPE)
     window.stdout.readline()
     eye = make_eye()
     eye.on.set()
@@ -31,7 +40,7 @@ def seen(request):
     assert eye.wait_for("Visitors per month", 15, threading.Event())
     time.sleep(1)
     sight = Sight(eye)
-    sight.mode, sight.boxes = request.param, []
+    sight.mode, sight.boxes, sight.window = what, [], window
     sight.show = sight.boxes.append
     yield sight
     sight.end()
@@ -113,6 +122,60 @@ def test_movement_shows_in_the_frames(seen):
     assert seen.look(on(TRACK), 5, "change")[0]["text"] == "It changed." and time.perf_counter() - began < 1
 
 
+FILM = 110, 90, 960, 540
+
+
+def cut(film):
+    from pynput.mouse import Button, Controller
+    Controller().position = 1050, 60  # on the window, beside the film
+    Controller().click(Button.left)
+    return float(film.window.stdout.readline())
+
+
+def test_a_new_scene_in_a_playing_video(film):
+    box = [FILM[0], FILM[1], FILM[0] + FILM[2], FILM[1] + FILM[3]]
+    film.begin()
+    time.sleep(1.5)
+    assert film.news()
+    assert "did not happen" in film.look(box, 3, "change")[0]["text"]  # it plays on, and that is no change
+    done = []
+    thread = threading.Thread(target=lambda: done.append((film.look(box, 10, "change"), time.perf_counter())))
+    thread.start()
+    time.sleep(1)
+    at = cut(film)
+    thread.join()
+    out, came = done[0]
+    print("a new scene is noticed after", came - at)
+    before, after = pictures(out)
+    assert out[0]["text"] == "It changed." and came - at < 1
+    assert before.mean() > 1.5 * after.mean()
+    # One that comes while Claude is thinking counts too.
+    time.sleep(1.5)
+    cut(film)
+    time.sleep(1.5)
+    began = time.perf_counter()
+    before, after = pictures(film.look(box, 10, "change"))
+    assert time.perf_counter() - began < 1 and after.mean() > 1.5 * before.mean()
+
+
+def test_switched_off_in_the_middle(seen):
+    seen.begin()
+    seen.news()
+    seen.boxes.clear()
+    threading.Timer(0.5, lambda: (setattr(seen, "on", False), seen.end())).start()
+    began = time.perf_counter()
+    with pytest.raises(ValueError, match="switched off"):
+        seen.look(on(PHOTO), 8)
+    assert time.perf_counter() - began < 1.5 and not seen.boxes and seen.news() == [] and seen._given is None
+
+
+def test_it_stops_watching_when_told(seen):
+    seen.begin()
+    began = time.perf_counter()
+    seen.look(on(PHOTO), 8, stop=lambda: time.perf_counter() - began > 0.5)
+    assert time.perf_counter() - began < 1.5
+
+
 def test_waiting_for_what_does_not_happen(seen):
     seen.begin()
     assert "did not happen" in seen.look(on(PHOTO), 0.5, "change")[0]["text"]
@@ -136,6 +199,34 @@ def test_places_for_secrets():
         assert secret_boxes([Item("text", words, 100, 100, 60, 20)]), words
     for words in ("Passing by", "Pinterest", "Shopping card", "Keyboard"):
         assert not secret_boxes([Item("text", words, 100, 100, 60, 20)]), words
+
+
+def told(*items):
+    return [i.text for i in hide_secrets([Item(k, t, x + w // 2, y, w, 20) for k, t, x, y, w in items])]
+
+
+def test_readable_passwords_are_not_in_the_text(seen):
+    seen.eye.wait_for("Password", 5, threading.Event())
+    assert "hunter2" not in seen.eye.scene.describe() and "Password" in seen.eye.scene.describe()
+
+
+def test_what_is_hidden_in_the_text():
+    assert told(("text", "Password: hunter2", 0, 0, 150)) == [f"Password: {HIDDEN}"]
+    assert told(("text", "Your verification code is 482913", 0, 0, 300)) == [f"Your verification code is {HIDDEN}"]
+    assert told(("text", "PIN 4821", 0, 0, 90)) == [f"PIN {HIDDEN}"]
+    assert told(("text", "4111 1111 1111 1111", 0, 0, 200)) == [HIDDEN]
+    assert told(("text", "Password:", 0, 0, 90), ("text", "sunshine", 100, 0, 80)) == ["Password:", HIDDEN]
+    assert told(("text", "Password", 0, 0, 90), ("text", "blueTiger", 0, 30, 80)) == ["Password", HIDDEN]
+    # Everything in a field for one, whatever it looks like
+    assert told(("field", "New password", 0, 0, 300), ("text", "sunshine", 5, 0, 80), ("text", "Name", 0, 90, 80)) == \
+        ["New password", HIDDEN, "Name"]
+    for same in ([("text", "Password", 0, 0, 90), ("text", "Forgot password?", 100, 0, 120), ("button", "Sign in", 0, 40, 80)],
+                 [("text", "Email", 0, 0, 60), ("text", "mia@example.com", 0, 30, 120), ("text", "Password", 0, 60, 90)],
+                 [("text", "Password", 0, 0, 90), ("text", "Sign in", 0, 40, 80), ("text", "Total 24", 0, 90, 80)],
+                 [("text", "Password must contain a number", 0, 0, 300), ("text", "Row 2", 0, 30, 80)],
+                 [("button", "Pin", 0, 0, 40), ("text", "Report2026", 50, 0, 90)],
+                 [("field", "Search", 0, 0, 300), ("text", "sunshine12", 5, 0, 80)]):
+        assert told(*same) == [t for _, t, *_ in same]
 
 
 def test_it_asks_before_the_first_picture(seen):

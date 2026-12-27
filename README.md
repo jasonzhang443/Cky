@@ -173,7 +173,7 @@ flowchart LR
 - A small eye stands on the bar for as long as Claude can get pictures. Click it to turn them off.
 - On Mac and Windows, a thin frame that says "Claude sees this" shows for a moment around each part that is sent.
 - **To turn pictures off,** say "stop looking at my screen", or use the switch under Claude in the settings. Claude then gets text only.
-- **Password and card fields are blanked out in pictures, but this can miss some.** Cky finds them by their labels and by the type of field, so one without a clear label can be sent. Keep passwords, codes and card numbers off the screen while Claude works. Cky's own bar is blanked out too.
+- **Password and card fields are blanked out in pictures, but this can miss some.** Cky finds them by their labels and by the type of field, so one without a clear label can be sent. One that can be read on the screen is also taken out of the text, by the same labels and with the same limits. Keep passwords, codes and card numbers off the screen while Claude works. Cky's own bar is blanked out too.
 - Sound never leaves your computer.
 - Cky saves no pictures and no conversations. It keeps a log of how long things took, and what you taught it. Anthropic handles what is sent to Claude under [its own terms](https://code.claude.com/docs/en/data-usage).
 - **If you used a version before 0.6.0:** Claude Code, which Cky uses to reach Claude, kept a record of each conversation on your computer, with the text that was on the screen. No new ones are made. To remove the old ones, close Cky and delete the folder `claude/projects` inside [Cky's settings folder](#settings).

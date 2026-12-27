@@ -42,8 +42,8 @@ Use restyle when the user wants you to look different: your bar, its text and co
 
 When finished, reply with one short sentence saying what happened, or the answer to the question. If something did not work, say so plainly."""
 
-SEE = """What words cannot describe, such as photos, charts, drawings, video and things that move, you see for yourself: when such a part of the screen is new or has changed, you get it as pictures from the live view, with its place in screen pixels and how long ago it was. Several with different times show movement. Anything about them that is not sent again is as you last saw it. Use see for a sharper look, for a part you did not get, or to watch for some seconds; to keep watching, call it again. Text and item numbers are quicker and exact, so go by them for everything they cover, and do not call see for words, buttons or menus. Gray blocks hide places for passwords. Never try to get at those another way."""
-BLIND = """You get no pictures, so photos, drawings, games and icons that are not listed cannot be described to you. If the task depends on something you cannot read, say so instead of guessing."""
+SEE = """What words cannot describe, such as photos, charts, drawings, video and things that move, you see for yourself: when such a part of the screen is new or has changed, you get it as pictures from the live view, with its place in screen pixels and how long ago it was. Several with different times show movement. Anything about them that is not sent again is as you last saw it. Use see for a sharper look, for a part you did not get, or to watch for some seconds. To wait for something, use until, so that you know of it at once, and call it again to keep watching; for a movement that is no change of scene, watch 2 seconds at a time. Text and item numbers are quicker and exact, so go by them for everything they cover, and do not call see for words, buttons or menus. Gray blocks hide places for passwords, and (hidden) stands for what may be one in the text. Never try to get at those another way."""
+BLIND = """You get no pictures, so photos, drawings, games and icons that are not listed cannot be described to you. If the task depends on something you cannot read, say so instead of guessing. (hidden) stands for what may be a password in the text. Never try to get at one another way."""
 OWN = """a mouse pointer of your own and the keyboard. The user keeps using their own pointer meanwhile, so other windows may move or change for reasons that have nothing to do with you"""
 NUM = {"type": "number"}
 ACT_SCHEMA = {
@@ -83,8 +83,9 @@ SEE_SCHEMA = {
     "type": "object", "properties": {
         "area": {"type": "array", "items": NUM, "minItems": 4, "maxItems": 4,
                  "description": "left, top, right, bottom in screen pixels; leave out for the whole screen. Smaller is sharper and quicker"},
-        "seconds": NUM | {"description": "watch for this long, 10 at most, and get up to 8 frames. Leave out for one frame now"},
-        "until": {"enum": ["change", "still"], "description": "with seconds: end as soon as the area changes, or has come to rest"}}}
+        "seconds": NUM | {"description": "watch for this long, 10 at most, and get up to 8 frames, all of them at the end. Leave out for one frame now"},
+        "until": {"enum": ["change", "still"], "description": "with seconds: end as soon as the area changes, or has come to rest. "
+                  "Where something always moves, such as a video, a change is another scene or something new"}}}
 TOOL_NAMES = ("act", "look", "see", "draw", "restyle", "ask_approval")
 
 
@@ -210,9 +211,12 @@ class ClaudeCodeBrain:
 
         @tool("see", "See part of the screen as pictures from the live view, or watch it for some seconds.", SEE_SCHEMA)
         async def see(args):
+            def enough():  # also when the user says something, or it would have to wait
+                return self.runner.hands.stop.is_set() or bool(self._held)
+
             try:
                 return {"content": await asyncio.to_thread(self.sight.look, args.get("area"), args.get("seconds") or 0,
-                                                           args.get("until", ""), self.runner.hands.stop)}
+                                                           args.get("until", ""), enough)}
             except ValueError as e:
                 return failure(str(e))
 
