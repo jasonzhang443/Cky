@@ -2,6 +2,12 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.6.2
+- Add-on for Claude Code: its window no longer keeps a record of the conversations. Your other Claude Code conversations are recorded as before.
+- Add-on: what you ask Cky to remember now reaches Claude there too.
+- The question before the first picture also says that a password field without a clear label can be missed.
+- Mac: the check of the installed parts includes the Mac's own text reader.
+
 ## 0.6.1
 - Claude can see what words can't describe: photos, charts, drawings, video and things that move. While it works for you, it gets fresh pictures of those parts of the live view, sent when they are new or change. It can also look closer, or watch for some seconds until something changes or stops.
 - Pictures go out only during a request, and Cky asks you once before the first. An eye on the bar shows that Claude can see pictures, and a frame on the screen shows which part it got. They are cut to the part that matters and never saved. Places for passwords and card numbers are blanked out, and so is Cky's own bar. "Stop looking at my screen", a click on the eye, or the switch in the settings turns them off.

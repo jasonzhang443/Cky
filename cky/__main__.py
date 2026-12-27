@@ -79,7 +79,8 @@ def main() -> int:
     if not (settings.pictures_agreed or account.personal):
         def agree() -> bool:
             yes = session.approval("Let Claude see parts of your screen as pictures while it works for you: photos, charts and "
-                                   "things that move. Until now it only got words. You can change this in the settings.")
+                                   "things that move. Fields for passwords and card numbers are blanked out, "
+                                   "but one without a clear label can be missed. You can change this in the settings.")
             if session.answered:  # no answer means that it is asked again another time
                 settings.pictures_agreed = yes
                 if yes:

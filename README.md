@@ -177,7 +177,7 @@ flowchart LR
 - Sound never leaves your computer.
 - Cky saves no pictures and no conversations. It keeps a log of how long things took, and what you taught it. Anthropic handles what is sent to Claude under [its own terms](https://code.claude.com/docs/en/data-usage).
 - **If you used a version before 0.6.0:** Claude Code, which Cky uses to reach Claude, kept a record of each conversation on your computer, with the text that was on the screen. No new ones are made. To remove the old ones, close Cky and delete the folder `claude/projects` inside [Cky's settings folder](#settings).
-- With the [Claude Code add-on](addon/README.md), Claude gets no pictures, but your own Claude Code does keep records of the conversations, with the text on the screen.
+- With the [Claude Code add-on](addon/README.md), Claude gets no pictures, and the window that Cky opens keeps no records of the conversations. Versions before 0.6.2 could keep them, and [the add-on's page](addon/README.md) says where they are.
 
 ## Limits
 
