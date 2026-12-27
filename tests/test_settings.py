@@ -115,6 +115,7 @@ def test_other_settings_are_saved_and_passed_on(app, window):
     assert window.microphones.currentText() == "Headset (not plugged in)" and window.settings.microphone == "Headset"
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="Qt's made-up keys carry no native code there")
 def test_new_keys(app, window):
     window.pages.setCurrentIndex(4)
     window.show()
@@ -194,6 +195,7 @@ def test_removing_the_key(tmp_path, monkeypatch):
     assert not account.saved_key() and not account.key_end()
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="only the packaged app can do this there")
 def test_start_at_login(app, window):
     assert not login.starts()
     window.at_login.click()

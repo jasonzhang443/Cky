@@ -82,6 +82,10 @@ SPOKEN_KEYS = {"command": "cmd", "option": "alt", "control": "ctrl", "windows": 
                "return": "enter", "space bar": "space", "spacebar": "space"}
 # "type up a summary" asks for writing, not for those exact letters.
 COMPOSING = re.compile(r"^(?:a|an|the|up|out|in|my|your|some|something|it|this|that|about)\b", re.I)
+PICTURES_OFF = {"stop looking at my screen", "dont look at my screen", "stop looking at pictures", "dont look at pictures",
+                "stop watching my screen", "dont watch my screen", "no pictures", "turn off pictures", "turn pictures off", "text only"}
+PICTURES_ON = {"you can see pictures", "you can look at my screen", "you can look at pictures", "look at pictures", "look at my screen again",
+               "you can watch my screen", "turn on pictures", "turn pictures on", "watch my screen"}
 BACK = {"undo that", "undo it", "undo this", "take that back", "take it back", "undo what you did", "undo what you just did",
         "undo the last thing you did", "undo your last step", "reverse that", "put it back", "put that back"}
 _EDITS = {"ctrl+v", "ctrl+x", "ctrl+b", "ctrl+i", "ctrl+u", "backspace", "delete", "ctrl+backspace", "ctrl+z"}

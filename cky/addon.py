@@ -90,11 +90,13 @@ def start(more: list[str]) -> int:
     folder.mkdir(exist_ok=True)
     command = [program, "--mcp-config", str(config), "--dangerously-load-development-channels", f"server:{SERVER}",
                "--allowedTools", f"mcp__{SERVER}", "--tools", "", "--effort", "low", *more]
+    # For this window only: no record of the conversation on disk, because it holds the text that was on the screen.
+    env = {**os.environ, "CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1"}
     if sys.platform == "win32":
-        subprocess.Popen(command, cwd=folder, creationflags=subprocess.CREATE_NEW_CONSOLE)
+        subprocess.Popen(command, cwd=folder, env=env, creationflags=subprocess.CREATE_NEW_CONSOLE)
         return 0
     os.chdir(folder)
-    os.execv(program, command)
+    os.execve(program, command, env)
 
 
 class AddonBrain:
@@ -105,7 +107,7 @@ class AddonBrain:
         self.runner, self.events = usual.runner, usual.events
         self.connection, self._sending = None, threading.Lock()
         self._request, self._current, self._added = 0, None, []
-        self._tools, self._listener = {}, None
+        self._tools, self._listener, self._notes = {}, None, ""
 
     # The same calls as any brain. Called from any thread.
     def start(self):
@@ -137,7 +139,10 @@ class AddonBrain:
         self._request += 1
         self._current = str(self._request)
         self.events.busy(True)
-        eye = self.runner.eye
+        eye, notes = self.runner.eye, self.events.notes()
+        if notes != self._notes:
+            self._notes = notes
+            text = f"<user_notes>\n{notes or '(none any more)'}\n</user_notes>\n\n{text}"
         self._send({"method": "notifications/claude/channel", "params": {
             "content": f"{text}\n\n<screen from={eye.area['left']},{eye.area['top']} size={eye.width}x{eye.height}>\n"
                        f"{eye.scene.describe()}\n</screen>",
@@ -177,8 +182,9 @@ class AddonBrain:
             while True:
                 message = json.loads(connection.recv_bytes())
                 if message.get("method") == "initialize":
-                    self.connection = connection
-                    self._tools = {t.name: t for t in self.usual._tools(passing_on=False)}
+                    self.connection, self._notes = connection, ""
+                    self._tools = {t.name: t for t in self.usual._tools(passing_on=False)
+                                   if t.name != "see"}  # one that was not started by start() would save the pictures to disk
                     self.on_change(True)
                 if "id" in message and "method" in message:
                     threading.Thread(target=self._answer, args=(message,), daemon=True).start()

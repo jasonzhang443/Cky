@@ -66,6 +66,8 @@ class Settings:
     pause_ms: int = 350              # silence that ends a phrase
     mic_off_minutes: int = 5         # turn the microphone off after this long unused
     watch_fps: int = 30              # how often the live watcher looks at the screen
+    pictures: bool = True            # let Claude see pictures from the live view while it works; False sends text only
+    pictures_agreed: bool = False    # the person was asked once, before the first picture went out
     own_pointer: bool = sys.platform in ("darwin", "win32")  # work with a separate pointer and leave the person's alone
     use_api_key: bool = False        # True lets a pay-per-use ANTHROPIC_API_KEY be used
 

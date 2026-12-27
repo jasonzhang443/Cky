@@ -19,11 +19,12 @@ from .hands import Stopped
 from .incoming import Incoming
 from .look import CLICKS, SHAPES, TEXTURES
 from .runner import NeedsApproval
+from .sight import Sight
 from .steps import HELP, parse_steps
 
 PROMPT = """You are {name}, a voice assistant that operates the user's {system} computer for them with {pointer}. Speech recognition may write your name as Sky, CKY or Kai.
 
-A watcher on the computer follows the screen as live video and describes it to you in text. You never receive pictures. Each line is one row of the screen: its height y, then the items on it from left to right, separated by |. An item such as 12@640 button Save is number 12 at x 640, with its kind if it is a control, then its text. x and y are the centre in pixels, and the part of the desktop you can see and use is given with it: the display that the front window is on. Each user message comes with the screen as it is now, and every act call returns what changed. Item numbers stay the same while an item stays in place. A button with nothing after it has no name, and (id …) is the app's internal name for it; go by that, by its place and by its neighbours, and do not guess when a wrong click could do harm. bar marks an icon in the taskbar, Dock or menu bar; use its number, because words never find it. The watcher cannot describe photos, drawings, games or icons that are not listed. If the task depends on something it cannot read, say so instead of guessing.
+A watcher on the computer follows the screen as live video and describes it to you in text. Each line is one row of the screen: its height y, then the items on it from left to right, separated by |. An item such as 12@640 button Save is number 12 at x 640, with its kind if it is a control, then its text. x and y are the centre in pixels, and the part of the desktop you can see and use is given with it: the display that the front window is on. Each user message comes with the screen as it is now, and every act call returns what changed. Item numbers stay the same while an item stays in place. A button with nothing after it has no name, and (id …) is the app's internal name for it; go by that, by its place and by its neighbours, and do not guess when a wrong click could do harm. bar marks an icon in the taskbar, Dock or menu bar; use its number, because words never find it. {sight}
 
 Speed matters a great deal. Plan ahead and put every step you can foresee into one act call, including steps for screens that have not opened yet: a step whose target is words waits up to 3 seconds for them to appear, and wait_for waits longer. Use an item number for things listed now, and words for things you expect next. Prefer {system} keyboard shortcuts and the open action to hunting through menus. Do not call look for something you already have. If these steps complete the request and words that are not on screen now will show that they worked, add done after the steps: when the words appear, the user hears your sentence at once and your turn is over. Otherwise you get the changes as usual. Leave done out when you cannot tell which words will appear, or when the user asked a question.
 
@@ -41,6 +42,8 @@ Use restyle when the user wants you to look different: your bar, its text and co
 
 When finished, reply with one short sentence saying what happened, or the answer to the question. If something did not work, say so plainly."""
 
+SEE = """What words cannot describe, such as photos, charts, drawings, video and things that move, you see for yourself: when such a part of the screen is new or has changed, you get it as pictures from the live view, with its place in screen pixels and how long ago it was. Several with different times show movement. Anything about them that is not sent again is as you last saw it. Use see for a sharper look, for a part you did not get, or to watch for some seconds; to keep watching, call it again. Text and item numbers are quicker and exact, so go by them for everything they cover, and do not call see for words, buttons or menus. Gray blocks hide places for passwords. Never try to get at those another way."""
+BLIND = """You get no pictures, so photos, drawings, games and icons that are not listed cannot be described to you. If the task depends on something you cannot read, say so instead of guessing."""
 OWN = """a mouse pointer of your own and the keyboard. The user keeps using their own pointer meanwhile, so other windows may move or change for reasons that have nothing to do with you"""
 NUM = {"type": "number"}
 ACT_SCHEMA = {
@@ -76,7 +79,13 @@ RESTYLE_SCHEMA = {
         "words": {"type": "object", "additionalProperties": False, "description": "short texts in the bar, 60 letters at most",
                   "properties": {k: {"type": "string"} for k in ("hint", "ready", "listening", "off")}},
         "undo": {"type": "boolean"}, "reset": {"type": "boolean"}}}
-TOOL_NAMES = ("act", "look", "draw", "restyle", "ask_approval")
+SEE_SCHEMA = {
+    "type": "object", "properties": {
+        "area": {"type": "array", "items": NUM, "minItems": 4, "maxItems": 4,
+                 "description": "left, top, right, bottom in screen pixels; leave out for the whole screen. Smaller is sharper and quicker"},
+        "seconds": NUM | {"description": "watch for this long, 10 at most, and get up to 8 frames. Leave out for one frame now"},
+        "until": {"enum": ["change", "still"], "description": "with seconds: end as soon as the area changes, or has come to rest"}}}
+TOOL_NAMES = ("act", "look", "see", "draw", "restyle", "ask_approval")
 
 
 def cli_path() -> str:
@@ -86,6 +95,7 @@ def cli_path() -> str:
 
 class ClaudeCodeBrain:
     """events needs: status(text), reply(text), failed(text), busy(bool), draw(shapes), approval(summary)->bool"""
+    MANY_PICTURES = 200
 
     def __init__(self, settings, runner, events, timings):
         self.settings, self.runner, self.events, self.timings = settings, runner, events, timings
@@ -95,6 +105,7 @@ class ClaudeCodeBrain:
         self._asked_at = None
         self._stopping = False
         self._working, self._held = False, []  # requests made while the model is already working
+        self.sight = Sight(runner.eye, settings.pictures)
         self._calls, self._early = [], True  # act calls being written, and whether we get to see them written
         self._tools_in_message, self._cut_off = 0, []
         self._notes = ""  # the user's standing notes, as this connection last heard them
@@ -128,9 +139,10 @@ class ClaudeCodeBrain:
     def _submit(self, coro):
         asyncio.run_coroutine_threadsafe(coro, self.loop)
 
-    def prompt(self) -> str:
+    def prompt(self, sight: bool | None = None) -> str:
         return PROMPT.format(name=NAME, system="Mac" if sys.platform == "darwin" else "Windows",
-                             pointer=OWN if self.runner.hands.pointer else "the real mouse pointer and keyboard")
+                             pointer=OWN if self.runner.hands.pointer else "the real mouse pointer and keyboard",
+                             sight=SEE if (self.sight.on if sight is None else sight) else BLIND)
 
     # Everything below runs on the brain's own loop.
     def _tools(self, passing_on=True):
@@ -193,7 +205,16 @@ class ClaudeCodeBrain:
                                "Steps before it ran; it and later steps did not.")
             if problem:
                 return failure(f"{problem}\n{changes}")
-            return {"content": [{"type": "text", "text": changes}]}
+            pictures = [] if self._finish else await asyncio.to_thread(self.sight.news)
+            return {"content": [{"type": "text", "text": changes}, *pictures]}
+
+        @tool("see", "See part of the screen as pictures from the live view, or watch it for some seconds.", SEE_SCHEMA)
+        async def see(args):
+            try:
+                return {"content": await asyncio.to_thread(self.sight.look, args.get("area"), args.get("seconds") or 0,
+                                                           args.get("until", ""), self.runner.hands.stop)}
+            except ValueError as e:
+                return failure(str(e))
 
         @tool("look", "Get the full current list of what is on screen.", {"type": "object", "properties": {
             "from_y": {"type": "number", "description": "leave out what is higher up; only for a very full screen"}}})
@@ -230,7 +251,7 @@ class ClaudeCodeBrain:
                 return out
             return run
 
-        tools = [act, look, draw, restyle, ask_approval]
+        tools = [act, look, see, draw, restyle, ask_approval]
         for t in tools if passing_on else ():
             t.handler = then_pass_on(t.handler)
         return tools
@@ -297,12 +318,15 @@ class ClaudeCodeBrain:
                 system_prompt=self.prompt(), tools=[], setting_sources=[], strict_mcp_config=True,
                 mcp_servers={"pc": create_sdk_mcp_server("pc", tools=self._tools())},
                 allowed_tools=[f"mcp__pc__{n}" for n in TOOL_NAMES],
+                # Otherwise Claude Code keeps a record of every conversation on disk, with all that was on screen.
+                extra_args={"no-session-persistence": None},
                 include_partial_messages=True, max_buffer_size=8 * 1024 * 1024,
                 hooks={"PostToolUse": [HookMatcher(matcher="mcp__pc__act", hooks=[self._end_turn])]},
                 # Without the second one, a call reaches us all at once when it is complete.
                 env={"ENABLE_TOOL_SEARCH": "false", "CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING": "1"}))
             await client.connect()
             self.client, self._notes = client, ""
+            self.sight.forget()
             self._reader = self.loop.create_task(self._read(client))
             self.timings.add("connect", started)
             return client
@@ -337,11 +361,13 @@ class ClaudeCodeBrain:
         self._working = True
         self._asked_at = time.perf_counter()
         self._stopping, self._finish, self._cut_off = False, None, []
+        self.sight.begin()
         self.events.busy(True)
         try:
             client = await self._connect()
             if self._stopping:  # stopped while connecting
                 self._working = False
+                self.sight.end()
                 self.events.busy(False)
                 return
             eye = self.runner.eye
@@ -349,9 +375,18 @@ class ClaudeCodeBrain:
             if notes != self._notes:
                 self._notes = notes
                 text = f"<user_notes>\n{notes or '(none any more)'}\n</user_notes>\n\n{text}"
-            await client.query(f"{text}\n\n<screen from={eye.area['left']},{eye.area['top']} size={eye.width}x{eye.height}>\n{eye.scene.describe()}\n</screen>")
+            pictures = await asyncio.to_thread(self.sight.news)
+            text = (f"{text}\n\n<screen from={eye.area['left']},{eye.area['top']} size={eye.width}x{eye.height}>\n{eye.scene.describe()}\n</screen>")
+            await client.query(self._with(text, pictures) if pictures else text)
         except (ClaudeSDKError, OSError) as e:
             await self._lost(str(e))
+
+    @staticmethod
+    async def _with(text: str, pictures: list[dict]):
+        blocks = [b if b["type"] == "text" else {"type": "image", "source": {
+            "type": "base64", "media_type": b["mimeType"], "data": b["data"]}} for b in pictures]
+        yield {"type": "user", "parent_tool_use_id": None,
+               "message": {"role": "user", "content": [{"type": "text", "text": text}, *blocks]}}
 
     async def _pass_on_held(self):
         if not self.client:
@@ -379,6 +414,7 @@ class ClaudeCodeBrain:
         self._cut_off, self._finish = [], None
         self.runner.hands.halt()  # nothing may go on moving the mouse once the app counts as idle
         self._held.clear()
+        self.sight.end()
         self.events.failed(f"Lost the connection to Claude: {why}")
         self.events.busy(False)
 
@@ -414,7 +450,11 @@ class ClaudeCodeBrain:
                         text, self._held = "\n".join(self._held), []
                         await self._ask(text)
                     else:
+                        self.sight.end()
                         self.events.busy(False)
+                        if self.sight.sent > self.MANY_PICTURES:
+                            # Claude takes 600 in one conversation, and each one is sent along again every time.
+                            asyncio.create_task(self._reconnect())
             await self._lost("Claude Code closed", client)
         except (ClaudeSDKError, OSError) as e:
             await self._lost(str(e), client)

@@ -116,6 +116,7 @@ def rows(items: list[Item]) -> str:
 
 class Reader:
     """Text recognition with a memory, so an unchanged line costs nothing."""
+    BATCH = 8  # lines to read before showing them and looking whether the screen moved on
 
     def __init__(self, remember: int = 6000):
         from rapidocr import RapidOCR
@@ -136,23 +137,25 @@ class Reader:
         keys = [(c.shape[:2], hash(c.tobytes())) for c in crops]
         new = {k: c for k, c in zip(keys, crops) if k not in self.seen}
         if new:
-            if len(new) <= 4:
-                texts = [self._one(self._few, c) for c in new.values()]
-            else:
-                texts = []
-                for key, (text, sure) in zip(new, self._pool.map(self._quickly, new.values())):
-                    texts.append(text)
-                    if not sure:
-                        self.doubtful[key] = None
-                while len(self.doubtful) > self.remember:
-                    self.doubtful.popitem(last=False)
-            self.seen.update(zip(new, texts))
+            self.seen.update(zip(new, self._recognise(list(new.values()))))
         for key in keys:
             self.seen.move_to_end(key)
         out = [self.seen[k] for k in keys]
         while len(self.seen) > self.remember:
             self.seen.popitem(last=False)
         return out
+
+    def _recognise(self, crops: list[np.ndarray]) -> list[str]:
+        if len(crops) <= 4:
+            return [self._one(self._few, c) for c in crops]
+        texts = []
+        for crop, (text, sure) in zip(crops, self._pool.map(self._quickly, crops)):
+            texts.append(text)
+            if not sure:
+                self.doubtful[crop.shape[:2], hash(crop.tobytes())] = None
+        while len(self.doubtful) > self.remember:
+            self.doubtful.popitem(last=False)
+        return texts
 
     def _one(self, recognise, crop: np.ndarray) -> str:
         text, score = self._scored(recognise, crop)
@@ -334,11 +337,12 @@ def pick_screen(areas: list[dict], front, current) -> dict:
 
 class Eye:
     RETRY_S = 1.0
+    RESTLESS_S = 0.2  # how often to read a screen on which only restless areas change
     RECHECK_S = 1.0  # how often to look whether the display was changed; one look takes about 1 ms
 
-    def __init__(self, reader=None, tree=None, fps: int = 30):
+    def __init__(self, reader=None, tree=None, fps: int = 30, make_reader=Reader):
         self.scene = Scene()
-        self.fps, self._reader, self._tree = fps, reader, tree
+        self.fps, self._reader, self._tree, self._make_reader = fps, reader, tree, make_reader
         self.area = main_screen()
         self.front = None            # the middle of the front window, when known
         self.on, self._closed = threading.Event(), False
@@ -415,14 +419,15 @@ class Eye:
                 for x, y, w, h in self.ignore():
                     x, y = x - area["left"], y - area["top"]
                     shot[max(0, y):max(0, y + h), max(0, x):max(0, x + w)] = 0
-                gray = cv2.cvtColor(shot, cv2.COLOR_BGRA2GRAY)
+                gray, red = cv2.cvtColor(shot, cv2.COLOR_BGRA2GRAY), cv2.extractChannel(shot, 2)
                 self._frame_times.append(started)
                 if last is None or last.shape != gray.shape:
                     tiles = np.ones((-(-gray.shape[0] // TILE), -(-gray.shape[1] // TILE)), bool)
                     bursts, busy = np.zeros(tiles.shape, np.float32), np.zeros(tiles.shape, np.float32)
                     self._restless, self._held_until = busy > 1, 0.0
                 else:
-                    diff = (cv2.absdiff(gray, last) > 12).astype(np.uint8)
+                    # Red next to brightness, or a change from red to an equally bright blue would go unseen.
+                    diff = (cv2.max(cv2.absdiff(gray, last), cv2.absdiff(red, last_red)) > 12).astype(np.uint8)
                     diff = cv2.copyMakeBorder(diff, 0, -gray.shape[0] % TILE, 0, -gray.shape[1] % TILE,
                                               cv2.BORDER_CONSTANT)
                     h, w = diff.shape[0] // TILE, diff.shape[1] // TILE
@@ -436,7 +441,7 @@ class Eye:
                         busy = busy * 0.98 + near * 0.02
                         # Text that streams in goes on beside where it was a moment ago.
                         self._restless = cv2.dilate((busy > 0.12).astype(np.uint8), np.ones((5, 25), np.uint8)) > 0
-                last, moving = gray, bursts > 14
+                last, last_red, moving = gray, red, bursts > 14
                 if tiles.any():
                     with self._news:
                         self._frame, self._frame_at, self.moving, self._frame_area = shot, started, moving, area
@@ -448,13 +453,16 @@ class Eye:
                 time.sleep(max(0.001, 1 / self.fps - (time.perf_counter() - started)))
 
     def _read(self):
-        reader = self._reader = self._reader or Reader()
+        reader = self._reader = self._reader or self._make_reader()
         done_at = 0.0
         while not self._closed:
             with self._news:
                 self._news.wait_for(lambda: self._closed or self._frame_at > done_at, timeout=1)
                 if self._closed or self._frame_at <= done_at:
                     continue
+                # A ticker or streaming text would otherwise keep the reader going without pause.
+                self._news.wait_for(lambda: self._closed or self.last_change > done_at
+                                    or time.perf_counter() - done_at > self.RESTLESS_S, timeout=self.RESTLESS_S)
                 frame, at, moving, area = self._frame, self._frame_at, self.moving, self._frame_area
             bgr = frame[:, :, :3]
             gray = cv2.cvtColor(frame, cv2.COLOR_BGRA2GRAY)
@@ -468,11 +476,11 @@ class Eye:
             fresh.sort(key=lambda i: crops[i].shape[1])
             texts = dict(zip(known, reader.read([crops[i] for i in known])))
             overtaken = False
-            for start in range(0, len(fresh), 8):
-                batch = fresh[start:start + 8]
+            for start in range(0, len(fresh), reader.BATCH):
+                batch = fresh[start:start + reader.BATCH]
                 texts.update(zip(batch, reader.read([crops[i] for i in batch])))
                 self._publish(boxes, texts, area)
-                if self.last_change > at and start + 8 < len(fresh):
+                if self.last_change > at and start + reader.BATCH < len(fresh):
                     overtaken = True  # the screen moved on; what was read so far is remembered
                     break
             if not fresh:
@@ -566,6 +574,7 @@ def make_eye() -> Eye:
         from .windows_tree import WindowsTree
         return Eye(tree=WindowsTree())
     if sys.platform == "darwin":
+        from .mac_reader import MacReader
         from .mac_tree import MacTree
-        return Eye(tree=MacTree())
+        return Eye(tree=MacTree(), make_reader=MacReader)
     return Eye()

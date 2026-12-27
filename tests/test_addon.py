@@ -14,6 +14,7 @@ if sys.platform != "win32" and not os.environ.get("DISPLAY"):
     pytest.skip("no display", allow_module_level=True)
 
 from cky import addon
+from cky.config import Settings
 from cky.brain import ClaudeCodeBrain
 from cky.hands import Stopped
 
@@ -60,7 +61,7 @@ def pair(monkeypatch, tmp_path):
     for name in ("HOME", "APPDATA"):
         monkeypatch.setenv(name, str(tmp_path))
     runner, events, changes = Runner(), Events(), []
-    brain = addon.AddonBrain(Usual(None, runner, events, SimpleNamespace(add=lambda *a: None)), "Be quick.", changes.append)
+    brain = addon.AddonBrain(Usual(Settings(), runner, events, SimpleNamespace(add=lambda *a: None)), "Be quick.", changes.append)
     brain.start()
     p = subprocess.Popen([sys.executable, "-m", "cky.addon"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          cwd=Path(__file__).parents[1])
@@ -90,9 +91,11 @@ def test_a_request_from_start_to_end(pair):
     tools = {t["name"]: t["inputSchema"] for t in pair.hear()["result"]["tools"]}
     assert set(tools) == {"act", "look", "draw", "restyle", "ask_approval", "done"}
     assert all("request" in t["required"] for t in tools.values())
+    pair.events.notes = lambda: "my sister is called Mia"
     pair.brain.ask("save it")
     told = pair.hear()
     assert told["method"] == "notifications/claude/channel" and "button Save" in told["params"]["content"]
+    assert "called Mia" in told["params"]["content"]
     request = told["params"]["meta"]["request"]
     assert pair.call("act", steps=["click 1"], request=request)["content"][0]["text"] == "changed"
     pair.brain.ask("and close it")
@@ -127,10 +130,10 @@ def test_the_usual_brain_takes_over_again(pair):
 def test_start_opens_the_persons_own_claude_code(pair, tmp_path):
     program = tmp_path / "bin" / "claude"
     program.parent.mkdir()
-    program.write_text('#!/bin/sh\npwd\nfor a in "$@"; do echo "[$a]"; done\n')
+    program.write_text('#!/bin/sh\npwd\necho "no records: $CLAUDE_CODE_SKIP_PROMPT_HISTORY"\nfor a in "$@"; do echo "[$a]"; done\n')
     program.chmod(0o755)
     out = subprocess.run([sys.executable, "-m", "cky.addon", "--start", "--model", "sonnet"], cwd=Path(__file__).parents[1],
                          env={**os.environ, "PATH": f"{program.parent}:/usr/bin:/bin"}, capture_output=True, text=True, timeout=30).stdout
-    assert "claude-code\n" in out and "[server:cky]" in out and "[]" in out and "[sonnet]" in out
+    assert "claude-code\n" in out and "no records: 1" in out and "[server:cky]" in out and "[]" in out and "[sonnet]" in out
     config = json.loads(Path(out.split("[--mcp-config]\n[")[1].split("]")[0]).read_text())
     assert config["mcpServers"]["cky"]["args"] == ["-m", "cky.addon"]

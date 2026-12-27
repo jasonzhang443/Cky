@@ -112,6 +112,8 @@ class MacTree:
                 continue
             name = label(title, about, hint, WINDOW_BUTTONS.get(str(subrole)), tip,
                          identifier=identifier if kind in NAMELESS else None)
+            if str(subrole) == "AXSecureTextField":
+                name = f"{name} (password)".strip()  # this keeps the place out of every picture
             x, y = round(point.x + box.width / 2), round(point.y + box.height / 2)
             on_screen = area["left"] <= x < area["left"] + area["width"] and \
                 area["top"] <= y < area["top"] + area["height"]

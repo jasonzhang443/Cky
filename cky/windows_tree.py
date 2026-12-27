@@ -10,7 +10,7 @@ from .eye import BAR, Item, label
 KINDS = {50000: "button", 50002: "checkbox", 50003: "dropdown", 50004: "field", 50005: "link",
          50007: "list item", 50011: "menu item", 50013: "radio button", 50015: "slider", 50019: "tab",
          50024: "tree item", 50029: "cell", 50030: "document", 50031: "split button"}
-NAME, KIND, BOX, OFFSCREEN, HELP, IDENTIFIER = 30005, 30003, 30001, 30022, 30013, 30011
+NAME, KIND, BOX, OFFSCREEN, HELP, IDENTIFIER, SECRET = 30005, 30003, 30001, 30022, 30013, 30011, 30019
 NAMELESS = {"button", "checkbox", "dropdown", "field", "split button"}  # worth listing even without a name
 SUBTREE = 4
 
@@ -34,7 +34,7 @@ class WindowsTree:
         from comtypes.gen import UIAutomationClient as api
         self.uia = comtypes.client.CreateObject(api.CUIAutomation, interface=api.IUIAutomation)
         self.wanted = self.uia.CreateCacheRequest()
-        for prop in (NAME, KIND, BOX, HELP, IDENTIFIER):
+        for prop in (NAME, KIND, BOX, HELP, IDENTIFIER, SECRET):
             self.wanted.AddProperty(prop)
         # One call returns every property, instead of one slow call per control.
         self.shown = self.uia.CreateAndCondition(
@@ -79,6 +79,8 @@ class WindowsTree:
                 e = found.GetElement(i)
                 kind, box = KINDS.get(e.CachedControlType), e.CachedBoundingRectangle
                 name = label(e.CachedName, e.CachedHelpText, identifier=e.CachedAutomationId if kind in NAMELESS else None)
+                if e.CachedIsPassword:
+                    name = f"{name} (password)".strip()  # this keeps the place out of every picture
             except (self._com_error, ValueError):
                 continue
             w, h = box.right - box.left, box.bottom - box.top

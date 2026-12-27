@@ -606,6 +606,8 @@ class SettingsWindow(QWidget):
         self._card()
         self._option("Model", "model", MODELS)
         self._option("Thinking", "effort", EFFORTS, "A change starts a new conversation with Claude. It waits until the present task is done.")
+        self._flag("Let Claude see the screen", "pictures", "Photos, charts and things that move, only while it works for you. "
+                   "A frame shows what it sees. Off, it gets words only.")
         self._card("Account")
         self.account = self._hint("")
         self.connect_button, self.disconnect_button = QPushButton(account.BUTTON), QPushButton("Remove the key")
@@ -639,7 +641,10 @@ class SettingsWindow(QWidget):
             except OSError as e:
                 self._tell(f"The computer did not allow that: {e}")
             self.at_login.setChecked(login.starts())
-        self.at_login = self._switch(f"Open {NAME} when I sign in to the computer", at_login)
+        app_only = sys.platform == "darwin" and not getattr(sys, "packaged", False)
+        self.at_login = self._switch(f"Open {NAME} when I sign in to the computer", at_login,
+                                     f"This needs the {NAME} app. macOS would block the start script." if app_only else "")
+        self.at_login.setEnabled(not app_only)
         self._card("Working")
         self._flag("Work with its own pointer", "own_pointer", "Off, it moves yours. Counts from the next start.")
         self._option("Look at the screen", "watch_fps", {10: "10 times a second", 20: "20 times a second", 30: "30 times a second (standard)", 60: "60 times a second"},

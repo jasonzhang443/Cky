@@ -19,6 +19,14 @@ def main() -> None:
     from .eye import Reader
     Reader().read([np.full((24, 120, 3), 255, np.uint8)])
     done("reading text")
+    if sys.platform == "darwin":
+        from .mac_reader import MacReader
+        reader, end = MacReader(), time.monotonic() + 60  # the first use after a macOS update takes a while
+        while not reader.ready and time.monotonic() < end:
+            time.sleep(0.1)
+        if not reader.ready:
+            raise SystemExit("The Mac's own text reader did not get ready.")
+        done("the Mac's own text reader")
     from .config import Settings
     from .voice import load_model
     model = load_model(Settings.speech_model)

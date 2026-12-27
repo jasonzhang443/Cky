@@ -28,7 +28,7 @@ The tests use a stand-in for Claude, so they need no key and cost nothing. The s
 
 ## Rules that must hold
 
-- No pictures of the screen are sent to the model or saved.
+- Pictures of the screen go to the model only during a request, only after the person agreed, and never with a place for passwords that Cky can find. Nothing on the screen is saved.
 - Stopping always works: Escape twice, "stop" and the Stop button.
 - Anything that sends, buys, deletes for good or installs needs the person's approval first.
 - Say what you measured, on what, and what you did not test.

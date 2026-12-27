@@ -641,6 +641,7 @@ def undoes(text: str, recent: bool) -> bool:
 
 def resets(text: str, recent: bool) -> bool:
     low = re.sub(rf"^{NAME},? ", "", LEAD.sub("", text.strip().lower())).strip(" .!?,")
+    low = re.sub(r"^re[- ]?se(?:c|ct|ck|k)\b", "reset", low)  # how speech recognition often hears it
     who = rf"(?:yourself|{NAME}|{OWNER} (?:whole )?{_THING}" + ("|it|everything)" if recent else ")")
     return bool(re.fullmatch(rf"reset {who}|(?:make|turn|change|set) {who} (?:back )?(?:to )?(?:normal|default|the default|original|the original)(?: again| look)?|"
                              rf"go back to {OWNER} (?:normal|default|original|old|usual) (?:look|self|style|appearance)", low))

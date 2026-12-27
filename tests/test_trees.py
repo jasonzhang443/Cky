@@ -101,10 +101,10 @@ def test_windows_controls(monkeypatch):
     from cky.windows_tree import WindowsTree
     monkeypatch.setattr(ctypes, "windll", NS(user32=NS(GetForegroundWindow=lambda: 7, FindWindowW=lambda *a: 8)), raising=False)
 
-    def e(kind, name="", tip="", ident="", x=10):
-        return NS(CachedControlType=kind, CachedName=name, CachedHelpText=tip, CachedAutomationId=ident,
+    def e(kind, name="", tip="", ident="", x=10, secret=False):
+        return NS(CachedControlType=kind, CachedName=name, CachedHelpText=tip, CachedAutomationId=ident, CachedIsPassword=secret,
                   CachedBoundingRectangle=NS(left=x, top=10, right=x + 20, bottom=30))
-    rows = [e(50000, "\ue721", "Find"), e(50000, ident="MoreButton"), e(50000), e(50005), e(50005, "Help", ident="x")]
+    rows = [e(50000, "\ue721", "Find"), e(50000, ident="MoreButton"), e(50000), e(50005), e(50005, "Help", ident="x"), e(50004, "Sign in", secret=True)]
     tree = WindowsTree()
     tree.shown = tree.wanted = None
     tree._com_error = OSError
@@ -113,7 +113,7 @@ def test_windows_controls(monkeypatch):
     bars = NS(Length=len(bar), GetElement=bar.__getitem__)
     tree.uia = NS(ElementFromHandle=lambda w: NS(FindAllBuildCache=lambda *a: found if w == 7 else bars))
     assert [(i.kind, i.text) for i in tree.controls(AREA)] == [
-        ("button", "Find"), ("button", "(id MoreButton)"), ("button", ""), ("link", "Help"),
+        ("button", "Find"), ("button", "(id MoreButton)"), ("button", ""), ("link", "Help"), ("field", "Sign in (password)"),
         ("bar", "Google Chrome - 1 running window")]
 
 

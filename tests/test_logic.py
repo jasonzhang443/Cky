@@ -512,3 +512,11 @@ def test_undo_that_is_only_for_what_just_happened(did):
     did.say("scroll down")
     did._back_at -= did.BACK_S + 1
     assert did.say("undo that")[0]["do"] == "key"
+
+
+def test_clicks_the_word_and_not_the_middle_of_the_line():
+    from cky.runner import aim
+    line = Item("text", "Bayside Walks All walks Contact", 500, 40, 400, 20)
+    assert 650 < aim(line, "contact") < 700 and 300 < aim(line, "Bayside") < 370
+    assert aim(line, 12) == aim(line, "12") == aim(line, "Bayside Walks All walks Contact") == aim(line, "Contract") == 500
+    assert aim(Item("button", "Save all files", 500, 40, 400, 20), "all") == 500

@@ -17,6 +17,7 @@ from .focus import Focus
 from .hands import Hands, Watcher
 from .look import Looks, skin
 from .runner import Runner
+from .seen import Seen
 from .session import Session
 from .settings_window import SettingsWindow
 from .taught import Taught
@@ -36,7 +37,8 @@ def main() -> int:
     bar, overlay = Bar(), Overlay()
     eye, hands, apps = make_eye(), Hands(settings.own_pointer), Apps()
     eye.fps = settings.watch_fps
-    overlay.area = lambda: eye.area
+    seen = Seen()
+    overlay.area = seen.area = lambda: eye.area
     eye.on_error = ui.failed.emit
     eye.ignore = lambda: [box for box in (bar.box, window.box) if box]
 
@@ -74,11 +76,45 @@ def main() -> int:
             cursor.setWindowFlag(Qt.WindowType.X11BypassWindowManagerHint)
     usual = brains.ClaudeCodeBrain(settings, runner, session, timings)
 
+    if not (settings.pictures_agreed or account.personal):
+        def agree() -> bool:
+            yes = session.approval("Let Claude see parts of your screen as pictures while it works for you: photos, charts and "
+                                   "things that move. Until now it only got words. You can change this in the settings.")
+            if session.answered:  # no answer means that it is asked again another time
+                settings.pictures_agreed = yes
+                if yes:
+                    settings.save()
+                else:
+                    pictures(False)
+            return yes
+        usual.sight.agree = agree
+    usual.sight.show = lambda box: ui.seen.emit(*box)
+    usual.sight.watching = ui.watching.emit
+    ui.watching.connect(bar.set_watching)
+    if sys.platform in ("win32", "darwin"):
+        ui.seen.connect(seen.show_part)
+    else:  # Linux can't keep our windows out of the live view, so there the frame would end up in the picture
+        ui.seen.connect(lambda *_: ui.status.emit("Claude is looking at the screen."))
+
+    def pictures(on: bool):
+        settings.pictures = on
+        settings.save()
+        changed("pictures")
+        window.refresh()
+
+    session.pictures = pictures
+
+    def close_eye():  # also while a question is open, which stays on the bar
+        pictures(False)
+        session.learn("stop looking at my screen")
+
+    bar.eye_clicked.connect(close_eye)
+
     def addon_changed(on):
         ui.status.emit("Your own Claude Code is connected. Ready." if on else "Your Claude Code has disconnected.")
         threading.Thread(target=check_account, daemon=True).start()
 
-    session.brain = AddonBrain(usual, usual.prompt(), addon_changed)
+    session.brain = AddonBrain(usual, usual.prompt(sight=False), addon_changed)
 
     worn = None
 
@@ -89,6 +125,7 @@ def main() -> int:
         bar.set_look(look, new)
         window.set_look(look, new)
         overlay.wear(new)
+        seen.wear(new)
         if cursor:
             cursor.wear(new, look.motion)
             if before and any(getattr(before, f.name) != getattr(new, f.name) for f in fields(new) if f.name.startswith("pointer")):
@@ -174,7 +211,11 @@ def main() -> int:
 
     def changed(name):
         nonlocal waiting
-        if name in ("model", "effort"):
+        if name == "pictures":
+            usual.sight.on = settings.pictures
+            if not settings.pictures:
+                usual.sight.end()
+        if name in ("model", "effort", "pictures"):  # Claude is told at the start of a conversation what it can see
             waiting = True
             start_afresh()
         elif name == "hotkey":

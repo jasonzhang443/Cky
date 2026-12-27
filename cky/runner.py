@@ -1,4 +1,5 @@
 """Carries out steps, whether they came from a local command or from the model."""
+import re
 import threading
 import time
 
@@ -18,6 +19,19 @@ def guarded(step: dict) -> bool:
         return False
     names = frozenset(_ALIAS.get(k.strip(), k.strip()) for k in str(step.get("keys", "")).lower().split("+"))
     return names in GUARDED
+
+
+def aim(item, target) -> int:
+    """Where to click for some words of a longer line, such as one link in a row of links that was read as one line."""
+    words = re.findall(r"\w+", str(target))
+    found = item.kind == "text" and re.search(r"(?<!\w)" + r"\W+".join(map(re.escape, words)) + r"(?!\w)", item.text, re.I)
+    if not words or not found or isinstance(target, int) or str(target).strip(" []").isdigit():
+        return item.x
+
+    def width(text):
+        return sum(0.5 if c in "iljtfrI.,:;'|!()[] " else 1.5 if c in "mwMW" else 1.25 if c.isupper() else 1 for c in text)
+    middle = (width(item.text[:found.start()]) + width(found[0]) / 2) / width(item.text)
+    return round(item.x - item.w / 2 + item.w * middle)
 
 
 class NeedsApproval(Exception):
@@ -87,7 +101,7 @@ class Runner:
             raise ValueError(f"{target!r} matches several items, use a number: "
                              + "; ".join(i.line() for i in found[:8]))
         self._kind = found[0].kind
-        return found[0].x, found[0].y
+        return aim(found[0], target), found[0].y
 
     def _step(self, step: dict, from_user: bool) -> None:
         do, hands = step["do"], self.hands

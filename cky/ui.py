@@ -9,7 +9,7 @@ import sys
 import time
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QConicalGradient, QFont, QFontMetricsF, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QConicalGradient, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
                                QWidget)
 
@@ -210,7 +210,7 @@ class Mark(QAbstractButton):
 
 
 class Glyph(QAbstractButton):
-    """A small button with a drawn sign: a cross, a gear, or two arrows that open the bar out."""
+    """A small button with a drawn sign: a cross, a gear, an eye, or two arrows that open the bar out."""
 
     def __init__(self, sign: str, name: str):
         super().__init__()
@@ -238,11 +238,18 @@ class Glyph(QAbstractButton):
         p.scale(k, k)
         behind = QColor(s.paper)
         behind.setAlphaF(clearing(s))
-        for color, thick in ((behind, 5.5), (QColor(s.ink if over or clearing(s) else s.quiet), 1.8)):
+        plain = s.accent if self.sign == "eye" else s.ink if over or clearing(s) else s.quiet  # the eye tells something
+        for color, thick in ((behind, 5.5), (QColor(plain), 1.8)):
             p.setPen(QPen(color, thick, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
             if self.sign == "cross":
                 p.drawLine(QPointF(-4.5, -4.5), QPointF(4.5, 4.5))
                 p.drawLine(QPointF(-4.5, 4.5), QPointF(4.5, -4.5))
+            elif self.sign == "eye":
+                lids = QPainterPath(QPointF(-8, 0))
+                lids.quadTo(QPointF(0, -9), QPointF(8, 0))
+                lids.quadTo(QPointF(0, 9), QPointF(-8, 0))
+                p.drawPath(lids)
+                p.drawEllipse(QPointF(0, 0), 1.6, 1.6)
             elif self.sign == "gear":
                 p.drawEllipse(QPointF(0, 0), 5, 5)
                 p.drawPoint(QPointF(0, 0))
@@ -270,6 +277,8 @@ class Bridge(QObject):
     glide = Signal(list)
     tap = Signal()
     look = Signal(object)
+    seen = Signal(int, int, int, int)
+    watching = Signal(bool)
     settings = Signal(bool)
     in_the_way = Signal()
 
@@ -280,7 +289,7 @@ class Bar(QWidget):
     CHANGE_MS = 180  # how long a change of look takes
     ASIDE_MS = 4000  # after making room for the work, it goes back once nothing has needed the place for this long
     submitted, stopped, answered, moved = Signal(str), Signal(), Signal(bool), Signal(int, int)
-    mic_clicked, sign_in_clicked, quit_clicked, expand_clicked, settings_clicked = (Signal() for _ in range(5))
+    mic_clicked, sign_in_clicked, quit_clicked, expand_clicked, settings_clicked, eye_clicked = (Signal() for _ in range(6))
 
     def __init__(self):
         super().__init__(None, FLOATING)
@@ -304,12 +313,14 @@ class Bar(QWidget):
         self.stop.clicked.connect(self.stopped)
         self.expand = Glyph("expand", "Show the typing field")
         self.expand.clicked.connect(self.expand_clicked)
+        self.eye = Glyph("eye", "Claude can see pictures of your screen while it works. Click to stop that.")
+        self.eye.clicked.connect(self.eye_clicked)
         self.gear = Glyph("gear", "Settings")
         self.gear.clicked.connect(self.settings_clicked)
         self.close_button = Glyph("cross", f"Quit {NAME}")
         self.close_button.clicked.connect(self.quit_clicked)
         self.top = QHBoxLayout()
-        for w in (self.mark, self.entry, self.stop, self.expand, self.gear, self.close_button):
+        for w in (self.mark, self.entry, self.stop, self.eye, self.expand, self.gear, self.close_button):
             self.top.addWidget(w, w is self.entry)
         self.top.insertStretch(2)
         self.rows = QVBoxLayout(self)
@@ -331,10 +342,10 @@ class Bar(QWidget):
         self.sign_in = QPushButton("Connect Claude", objectName="connect")
         self.sign_in.clicked.connect(self.sign_in_clicked)
         self.rows.addWidget(self.sign_in)
-        for w in (self.stop, self.approve, self.decline, self.sign_in):
+        for w in (self.stop, self.eye, self.approve, self.decline, self.sign_in):
             w.hide()
         self.setCursor(Qt.CursorShape.OpenHandCursor)  # it can be dragged by every place that is not a button or the field
-        for w in (self.stop, self.approve, self.decline, self.sign_in, self.expand, self.gear, self.close_button):
+        for w in (self.stop, self.approve, self.decline, self.sign_in, self.eye, self.expand, self.gear, self.close_button):
             w.setCursor(Qt.CursorShape.ArrowCursor)
         for w in (self.entry, self.said, self.message, self.question):
             w.solid = lambda: bool(self.question.text())
@@ -389,6 +400,7 @@ class Bar(QWidget):
             w.skin, w.k = s, k
         self.expand.wear(s, k)
         self.gear.wear(s, k)
+        self.eye.wear(s, k)
         self.close_button.wear(s, k)
         self.update()
 
@@ -585,6 +597,11 @@ class Bar(QWidget):
 
     def show_failed(self, text):
         self._text(self.message, "⚠ " + text)
+
+    def set_watching(self, on: bool):
+        """The eye is there for as long as Claude can be given pictures."""
+        self.eye.setVisible(on)
+        self._fit()
 
     def set_busy(self, on: bool):
         self.working = on

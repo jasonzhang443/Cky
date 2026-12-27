@@ -2,6 +2,15 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.6.1
+- Claude can see what words can't describe: photos, charts, drawings, video and things that move. While it works for you, it gets fresh pictures of those parts of the live view, sent when they are new or change. It can also look closer, or watch for some seconds until something changes or stops.
+- Pictures go out only during a request, and Cky asks you once before the first. An eye on the bar shows that Claude can see pictures, and a frame on the screen shows which part it got. They are cut to the part that matters and never saved. Places for passwords and card numbers are blanked out, and so is Cky's own bar. "Stop looking at my screen", a click on the eye, or the switch in the settings turns them off.
+- With a stand-in for Claude on a test machine, a change on screen reached it in about 0.13 s, and a request with three new pictures started 0.07 s later than one without. Not measured with the live model yet.
+- Conversations are no longer recorded on your computer. Until now, Claude Code, which Cky uses to reach Claude, kept a record of each one, with the text that was on the screen. Records made before stay until Claude Code removes them.
+- Mac: the screen is read with Apple's own text recognition, about five times as fast on a new page, and with less than half the processor use.
+- "Click Contact" clicks that word, also when several links in a row were read as one line.
+- "Reset yourself" works when it is heard as "re-sec yourself".
+
 ## 0.5.0
 - A settings window, behind the gear on the bar or "open your settings": the look, the pointer, microphone, language, speech recognition, Claude's model and account, the keys, opening at sign-in, and everything you taught Cky. Changes count at once, and follow what you ask by voice. Asking before sending, buying or deleting can't be turned off there, and there are always keys that stop Cky.
 - Cky can listen in 14 more languages. "Stop" works in each. Other short commands are understood at once in English only and otherwise go to Claude. Not tested with real speech yet.

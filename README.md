@@ -128,6 +128,8 @@ Connect Claude first ([how](#connect-claude)). Then say what you want instead of
 
 > "Find the cheapest flight to Tokyo in May."
 
+The first time there is something that words can't describe, Cky asks whether Claude may see parts of your screen as pictures ([what that means](#privacy)). It works either way.
+
 Cky works through the screens and tells you when it's done. Keep talking to add to the request or correct it, or say "undo that" afterwards to have Claude reverse it. Looser wishes about its look, such as "look like a sunset", go to Claude too.
 
 When Claude wants to send, buy, permanently delete or install something, it is told to ask you first. The bar shows the question. Say "approve" or "no", or press a button. Key combinations that can send or permanently delete are also blocked in code until you approve.
@@ -136,7 +138,7 @@ When Claude wants to send, buy, permanently delete or install something, it is t
 
 You need this only for whole tasks. There are two ways:
 
-**With an API key.** Press **Connect Claude** and paste your own [Anthropic API key](https://platform.claude.com/settings/keys). **Anthropic bills API use to you, per use.** Each request includes a text list of your screen, so long tasks cost more. The key is kept in the Mac's keychain, or encrypted for your account on Windows. Not tested with a real key yet.
+**With an API key.** Press **Connect Claude** and paste your own [Anthropic API key](https://platform.claude.com/settings/keys). **Anthropic bills API use to you, per use.** Each request includes a text list of your screen, and pictures if you allow them, so long tasks cost more. In our test, a page with a photo, a chart and a drawing added about 560 tokens, and a picture of the whole display adds up to about 1,700. The key is kept in the Mac's keychain, or encrypted for your account on Windows. Not tested with a real key yet.
 
 **With your own Claude Code (experimental).** If you already use Claude Code, an add-on lets it do the thinking, so you don't need an API key. Not tested yet with a real Claude account, or on a real Mac or Windows PC. [Set up the add-on](addon/README.md)
 
@@ -150,15 +152,15 @@ flowchart LR
     screen([Your screen]) --> eyes["Screen reader<br>on your computer"]
     ears --> choose{"Simple<br>command?"}
     choose -- yes --> hands["Pointer and keyboard"]
-    choose -- no --> claude["Claude<br>gets text, never pictures"]
-    eyes -- "text list" --> claude
+    choose -- no --> claude["Claude"]
+    eyes -- "text list, and pictures<br>of what words can't describe" --> claude
     claude -- "steps" --> hands
     hands -- "what changed" --> claude
 ```
 
 1. **It listens.** Whisper turns each phrase into text on your computer.
 2. **It reads the screen.** Cky looks at the live screen up to 30 times a second, but reads only the lines that changed. The result is a list such as "button Save, here". On Mac and Windows it also asks the system for the names of buttons and fields.
-3. **It decides.** "Stop" always comes first. If the whole sentence is a simple command, it runs at once, without AI. Everything else goes to Claude, with the text list.
+3. **It decides.** "Stop" always comes first. If the whole sentence is a simple command, it runs at once, without AI. Everything else goes to Claude, with the text list. Photos, charts, drawings, video and things that move go along as small pictures, if you allow it.
 4. **It acts.** Cky's pointer moves in a slight curve, as a hand would, while yours is meant to stay free. Where an app only answers to the real pointer, Cky borrows it for an instant and puts it back.
 5. **It checks.** Cky waits until the screen is still, and tells Claude what changed, so that Claude can go on or say it's done.
 
@@ -167,12 +169,19 @@ flowchart LR
 ## Privacy
 
 - The text on the display that has your front window is sent to Claude with each request that goes to Claude. Close anything private first.
-- Pictures, video and sound never leave your computer. Frames stay in memory.
-- Cky keeps a log of how long things took. It never records what was said or shown.
+- **Pictures go to Claude only if you say yes.** Cky asks once, before the first one. Then, while Claude works on a request, it gets pictures of the photos, charts, drawings, video and moving things on that display when they are new or change. It can also ask for any other part, or the whole display, and watch for up to 10 seconds. Outside a request, nothing is sent.
+- A small eye stands on the bar for as long as Claude can get pictures. Click it to turn them off.
+- On Mac and Windows, a thin frame that says "Claude sees this" shows for a moment around each part that is sent.
+- **To turn pictures off,** say "stop looking at my screen", or use the switch under Claude in the settings. Claude then gets text only.
+- **Password and card fields are blanked out in pictures, but this can miss some.** Cky finds them by their labels and by the type of field, so one without a clear label can be sent. Keep passwords, codes and card numbers off the screen while Claude works. Cky's own bar is blanked out too.
+- Sound never leaves your computer.
+- Cky saves no pictures and no conversations. It keeps a log of how long things took, and what you taught it. Anthropic handles what is sent to Claude under [its own terms](https://code.claude.com/docs/en/data-usage).
+- **If you used a version before 0.6.0:** Claude Code, which Cky uses to reach Claude, kept a record of each conversation on your computer, with the text that was on the screen. No new ones are made. To remove the old ones, close Cky and delete the folder `claude/projects` inside [Cky's settings folder](#settings).
+- With the [Claude Code add-on](addon/README.md), Claude gets no pictures, but your own Claude Code does keep records of the conversations, with the text on the screen.
 
 ## Limits
 
-- It cannot understand photos, drawings, games or icons without a name.
+- Simple commands work by words, so they can't find a photo, a drawing or an icon without a name. Claude can look at those if you allow pictures. It gets single frames, not smooth video, so it can miss fast movement.
 - It watches one display at a time, the one with the front window.
 - Speech is made for English. You can choose one of 14 other languages in the settings, but that has not been tested with real speech, and there only "stop" is understood without Claude.
 - It does mishear. With synthetic voices, 5 of 20 short commands had a wrong word in one test.
@@ -185,7 +194,7 @@ flowchart LR
 | **Mac** | On one M1 MacBook Air, an earlier version (0.1.19 with the first version of the pointer) passed its self-test for clicking, typing, scrolling and reading the screen, and did two short tasks with the live Claude model. Half of its clicks landed within 105 ms of the command. | Version 0.2.0 and later, including the dot pointer, the see-through bar, dragging the bar, the settings window, and a fix for a freeze when the microphone is turned off. Whether your own pointer always stays free: two checks of that failed in the earlier version, and the fixes have not been tested on a Mac since. |
 | **Windows** | Parts of earlier versions, under Wine, which imitates Windows on Linux. | A real Windows PC. Cky's own pointer on Windows. |
 | **Linux** | The automatic tests pass on a virtual desktop. | Linux is not a supported system: apps can't be opened by name. |
-| **Claude** | The connection, against a stand-in for Claude, and the two live tasks above. The add-on on Linux, with the real Claude Code and a stand-in for Claude. | The API key route with a real key. The add-on with a real Claude account, on a Mac or on a Windows PC. |
+| **Claude** | The connection, against a stand-in for Claude, and the two live tasks above. The add-on on Linux, with the real Claude Code and a stand-in for Claude. Pictures of the screen, and blanking out labeled password fields, on Linux with a stand-in for Claude. | How well the real Claude uses the pictures. Pictures on a Mac or a Windows PC. The API key route with a real key. The add-on with a real Claude account, on a Mac or on a Windows PC. |
 
 To test your own computer, double-click `Test Cky.bat`, or run `Test Cky.command` the way you start the app. It takes about a minute, works only in its own practice window, and saves `check-report.txt` with timings and nothing from your screen. Reports are welcome as [issues](../../issues).
 
@@ -197,7 +206,7 @@ Click the gear on the bar, or say "open your settings". Changes count at once, e
 
 - **Look** and **Pointer**: everything you can also ask for by voice.
 - **Voice**: microphone, language, how exact the speech recognition is, how long a pause ends a phrase, and when listening starts and ends.
-- **Claude**: the model, how much it thinks, and your account. Of a saved key, only the last four letters are ever shown.
+- **Claude**: the model, how much it thinks, whether it may see pictures, and your account. Of a saved key, only the last four letters are ever shown.
 - **Keys and start**: the keys that start listening and stop the work, opening Cky when you sign in to your computer, its own pointer, and how often it looks at the screen.
 - **Taught**: your phrases and what it remembers.
 

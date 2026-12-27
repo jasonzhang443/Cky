@@ -234,3 +234,16 @@ def test_a_session_changes_the_look_without_the_model(tmp_path):
     s.submit("make yourself blue")
     s.submit("make it red")
     assert s.looks.now.accent == "#3b82f6" and len(brain.log) == 3
+
+
+def test_the_eye_is_there_while_claude_can_see(app):
+    bar, clicks = ui.Bar(), []
+    bar.show()
+    assert not bar.eye.isVisible()
+    bar.set_watching(True)
+    assert bar.eye.isVisible()
+    bar.eye_clicked.connect(lambda: clicks.append(1))
+    bar.eye.click()
+    bar.set_watching(False)
+    assert clicks and not bar.eye.isVisible()
+    bar.close()

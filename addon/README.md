@@ -29,7 +29,9 @@ On a Team or Enterprise plan, an owner has to turn channels on first.
 
 - For that window, Claude Code's own tools, such as running commands and editing files, are switched off. Claude can use only Cky's tools. Cky still asks you before Claude sends, buys or permanently deletes something.
 - Stop works at once: Cky refuses anything Claude still tries for the stopped request.
-- The text on your screen goes to Claude with each request, as in the rest of Cky.
+- The text on your screen goes to Claude with each request, as in the rest of Cky. Pictures don't: Claude can't see photos, charts or drawings through the add-on.
+- Claude Code normally [keeps a record of each conversation](https://code.claude.com/docs/en/data-usage) on your computer. For the window that `--start` or the Start menu opens, that is switched off, because the records would include the text on your screen. Your other Claude Code conversations are recorded as before.
+- In earlier versions of the add-on it was not switched off. Records from then are in `~/.claude/projects`, in the folder whose name ends in `Cky-claude-code`. Claude Code removes them after 30 days, unless you changed that. You can also delete that folder yourself.
 
 ## What has been tested
 

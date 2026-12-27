@@ -124,7 +124,7 @@ def test_whole_loop_sends_text_and_no_pictures(rig):
     assert '"type": "image"' not in sent and "base64" not in sent
     assert "Row number 3 in the list" in sent and "Changed 1 times" in last(Api.seen[-1])
     names = {t["name"] for t in Api.seen[0]["tools"]}
-    assert names == {f"mcp__pc__{n}" for n in ("act", "look", "draw", "restyle", "ask_approval")}
+    assert names == {f"mcp__pc__{n}" for n in ("act", "look", "see", "draw", "restyle", "ask_approval")}
     print("stages", stages.ms, "round trip", Api.times[1] - Api.times[0])
 
 
@@ -284,3 +284,28 @@ def test_things_to_remember_are_given_once_and_when_they_change(rig):
         del quiet.notes
     ask(rig, "hello", lambda body: ("text", "Hello."))
     assert "none any more" in json.dumps(Api.seen[0]["messages"][-1:])
+
+
+def test_pictures_reach_the_model(rig):
+    import subprocess
+    from pathlib import Path
+    b, _, quiet, _ = rig
+    gallery = subprocess.Popen([sys.executable, Path(__file__).with_name("gallery.py"), "moving"], stdout=subprocess.PIPE)
+    gallery.stdout.readline()
+    try:
+        assert b.runner.eye.wait_for("Visitors per month", 10, b.runner.hands.stop)
+        time.sleep(1)
+        count = lambda body: json.dumps(body["messages"][-1:]).count('"type": "image"')
+        ask(rig, "how is the chart", lambda body: ("text", "It peaks.") if answered(body) else ("see", {"area": [600, 120, 1060, 420]}))
+        assert count(Api.seen[0]) >= 2 and count(Api.seen[1]) == 1 and quiet.text == "It peaks."
+        ask(rig, "watch the ball", lambda body: ("text", "It rolls.") if answered(body) else
+            ("see", {"area": [500, 480, 1060, 760], "seconds": 1}))
+        assert count(Api.seen[1]) >= 4
+        assert not b.sight._active.is_set() and not b.sight._kept
+        b.sight.on = False
+        ask(rig, "how is the chart", lambda body: ("text", "No.") if answered(body) else ("see", {}))
+        assert count(Api.seen[0]) == 0 and "switched off" in last(Api.seen[1])
+    finally:
+        b.sight.on = True
+        gallery.kill()
+        gallery.wait()

@@ -16,6 +16,7 @@ class Session:
         self._look_at, self._look_words = float("-inf"), ""
         self._back, self._back_at = None, 0.0  # what "undo that" takes back: steps, "taught" or "model"
         self._acts = 0
+        self.pictures = lambda on: None  # switches pictures for Claude on or off
         self.brain = None
         self.is_busy = False
         self._lock = threading.RLock()
@@ -147,6 +148,13 @@ class Session:
         """Learns, forgets or lists what the person taught us, if that is what was asked."""
         if not self.taught or self._awaiting:
             return False
+        said = commands.said_to_us(text)
+        if said in commands.PICTURES_OFF | commands.PICTURES_ON:
+            self.pictures(said in commands.PICTURES_ON)
+            self.ui.said(text)
+            self.ui.reply("Claude can see pictures on your screen while it works." if said in commands.PICTURES_ON else
+                          "Claude no longer gets pictures, only words. Say “you can see pictures” to change that.")
+            return True
         try:
             done = self.taught.said(text)
         except (ValueError, OSError) as e:
@@ -208,6 +216,11 @@ class Session:
             self.stop("I paused so that we don't both type. Say “continue” when you want me to carry on."
                       if self.is_busy and self.runner.hands.pointer is not None else "You have control. Say “continue” when you want me to carry on." if self.is_busy
                       else "Stopped. You have control.")
+
+    @property
+    def answered(self) -> bool:
+        """Whether the last question got an answer at all."""
+        return self._answered.is_set()
 
     def answer(self, yes: bool):
         self._answer = yes
