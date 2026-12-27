@@ -60,7 +60,7 @@ def norm(text: str) -> str:
 
 
 SECRET = re.compile(r"\b(?:pass ?(?:word|code|phrase|key)s?|pin|pin code|cvv|cvc|security code|card number|social security|"
-                    r"(?:secret|api|private) key|(?:recovery|verification|one time|2fa|authenticator) (?:code|phrase|key)s?|"
+                    r"(?:secret|ap[il]|private) ?key|(?:recovery|verification|one time|2fa|authenticator) (?:code|phrase|key)s?|"
                     r"passwort|kennwort|contrase[nñ]a|mot de passe|senha|wachtwoord)\b|密码|密碼|パスワード|비밀번호")
 HIDDEN = "(hidden)"
 VALUE = re.compile(r"(\s*[:=]\s*)(\S.*)$")

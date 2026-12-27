@@ -14,6 +14,14 @@ from Foundation import NSData, NSLocale
 from .eye import Reader
 
 GAP, COLUMN, SCALE = 10, 900, 2
+# It sometimes gives Cyrillic letters for Latin ones that look the same, such as in "API". Words would then not be found.
+ALIKE = str.maketrans("АВЕКМНОРСТУХІЈЅаеорсухіјѕ", "ABEKMHOPCTYXIJSaeopcyxijs")
+CYRILLIC = {"ru", "uk", "bg", "sr", "mk", "be", "kk", "mn"}
+
+
+def latin(text: str) -> str:
+    """Look-alike letters as Latin ones, but only in words that would then be all Latin."""
+    return re.sub(r"\S+", lambda m: new if (new := m[0].translate(ALIKE)).isascii() else m[0], text)
 
 
 def plain(crop: np.ndarray) -> np.ndarray:
@@ -47,6 +55,7 @@ class MacReader(Reader):
             wanted = [str(x) for x in NSLocale.preferredLanguages()]
             known, _ = self._new().supportedRecognitionLanguagesAndReturnError_(None)
             self._languages = [k for w in wanted for k in known if k.split("-")[0] == w.split("-")[0]][:3]
+            self._cyrillic = any(w.split("-")[0] in CYRILLIC for w in wanted)
             self._languages += [] if "en-US" in self._languages else ["en-US"]
             proof = np.full((26, 200, 3), 255, np.uint8)
             cv2.putText(proof, "Ready 42", (6, 19), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 1, cv2.LINE_AA)
@@ -157,4 +166,5 @@ class MacReader(Reader):
                         parts[i] = None
                 elif over and parts[over[0]] is not None and best.confidence() >= 0.3:
                     parts[over[0]].append((left, best.string()))
-            return [None if p is None else re.sub(r"\s+", " ", " ".join(t for _, t in sorted(p))).strip() for p in parts]
+            texts = [None if p is None else re.sub(r"\s+", " ", " ".join(t for _, t in sorted(p))).strip() for p in parts]
+            return texts if self._cyrillic else [t and latin(t) for t in texts]

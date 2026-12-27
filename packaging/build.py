@@ -41,7 +41,11 @@ DROP = ["*.pyi", "*/tests/*", "*/test/*", "*.lib", "*.h", "*.hpp", "bin/*", "Scr
         "PySide6/*.exe", "PySide6/*.app/*", "PySide6/opengl32sw.dll", "PySide6/lib/*", "PySide6/Qt/qml/*",
         "PySide6/Qt/libexec/*", "PySide6/Qt/metatypes/*", "PySide6/Qt/translations/*", "PySide6/Qt/resources/*",
         "PySide6/lrelease", "PySide6/lupdate", "PySide6/qml*", "PySide6/svgtoqml", "PySide6/*qml*",
-        "*.framework/*Headers/*", "*.framework/Headers"]
+        "*.framework/*Headers/*", "*.framework/Headers", "PySide6/QtNetwork.*", "PySide6/QtDBus.*", "PySide6/QtSvg.*",
+        "av/*", "av.libs/*", "av-*.dist-info/*",  # see av.py in this folder
+        "onnxruntime/capi/libonnxruntime.*", "onnxruntime/capi/onnxruntime.dll",  # a second copy, for programs in C
+        "onnxruntime/transformers/*", "onnxruntime/quantization/*", "onnxruntime/tools/*", "onnxruntime/datasets/*",
+        "rapidocr/models/*_det_*", "rapidocr/models/*_cls_*"]  # Cky finds the lines itself
 PLUGINS = {"platforms", "styles", "imageformats", "iconengines"}
 STDLIB_DROP = ["test", "idlelib", "tkinter", "turtledemo", "lib2to3", "ensurepip", "site-packages", "turtle.py"]
 
@@ -126,7 +130,8 @@ def copy_app(target: Path, personal: bool) -> None:
     speech.mkdir(parents=True)
     for name in SPEECH_FILES | {"complete"}:
         shutil.copy2(get_speech() / name, speech / name)
-    shutil.copy2(HERE / "sitecustomize.py", target)
+    for name in ("sitecustomize.py", "av.py"):
+        shutil.copy2(HERE / name, target)
     if (ROOT / "LICENSE").exists():
         shutil.copy2(ROOT / "LICENSE", target / PACKAGE / "LICENSE")
 

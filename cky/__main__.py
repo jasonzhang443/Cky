@@ -306,6 +306,11 @@ def main() -> int:
     eye.start()
     eye.on.set()
     bar.show_word("ready", f" (press {key_names(settings.hotkey)} to talk)")
+    if sys.platform == "darwin":
+        def getting_ready():
+            if not (getattr(eye._reader, "ready", True) or session.working):
+                ui.status.emit("Ready. Reading the screen can be slower for the first minutes, while macOS prepares its text reader.")
+        QTimer.singleShot(8000, getting_ready)
     if settings.listen_at_start:
         voice.set_on(True)
 

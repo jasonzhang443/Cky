@@ -58,3 +58,16 @@ def test_a_reader_that_hangs_does_not_hold_up_the_rest(reader, monkeypatch):
         assert time.monotonic() - began < 2
     reader._rest_until = 0.0
     assert reader.read([strip("Fine again", "black", "white")]) == ["Fine again"]
+
+
+def test_look_alike_letters_become_latin():
+    from cky.mac_reader import latin
+    assert latin("\u0410P\u0406 key") == "API key"
+    assert latin("Caf\u00e9 \u041c\u043e\u0441\u043a\u0432\u0430") == "Caf\u00e9 \u041c\u043e\u0441\u043a\u0432\u0430"  # a real Cyrillic word stays
+
+
+@pytest.mark.parametrize("label", ["API key", "APIkey", "OpenAI APl key"])
+def test_a_misread_label_still_hides_the_key(label):
+    from cky.eye import Item, hide_secrets
+    found = hide_secrets([Item("text", label, 90, 100, 60, 16), Item("text", "qz81-LMfa-77Kd", 120, 132, 130, 16)])
+    assert "qz81" not in found[1].text

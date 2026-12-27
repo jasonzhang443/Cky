@@ -2,6 +2,12 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.6.4
+- Mac: an API key below its label is also taken out of the text when macOS misreads the label, for example with Cyrillic letters that look like "API". Those letters are now turned into Latin ones, unless one of your languages is written in Cyrillic.
+- Mac: if Apple's text reader isn't ready soon after the start, the bar says that reading the screen can be slower for the first minutes.
+- The installed app is about 100 MB smaller, because parts that Cky never uses are left out.
+- With the real Claude on a Mac, a new scene in a playing video was reported after 1.6 to 2.0 s in three tries. In 0.6.2 it took up to 12.7 s.
+
 ## 0.6.3
 - Claude notices a new scene in a playing video as soon as it comes, also when that happens while it is still thinking. Before, it could only watch for a fixed time, up to 10 seconds. In 120 made-up videos it found 113 of the scene changes, including all 90 hard cuts, with 6 false alarms in about 10 minutes. In a playing test video, the new scene was ready for Claude after 0.24 s. Slow fades can be missed.
 - Passwords, codes and card numbers that can be read on the screen are taken out of the text for Claude: in a field for one, after a label such as "Password:", and right beside or below it. One without a clear label can still be missed.

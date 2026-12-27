@@ -1,5 +1,6 @@
 """The bar keeps its safety controls on screen in every look."""
 import itertools
+import sys
 import time
 
 import pytest
@@ -98,6 +99,13 @@ def test_dragging_moves_it_and_it_stays(app):
     bar.show()
     bar.show_status("Ready")
     settle(app, bar)
+    if sys.platform.startswith("linux"):  # its desktop can report the first place of a new window as late as this
+        until = time.monotonic() + 0.4
+        while time.monotonic() < until:
+            app.processEvents()
+            time.sleep(0.01)
+        bar.place()
+        settle(app, bar)
     # On the text, which is most of the bar, and on the edge.
     for spot in (bar.message.geometry().center(), QPoint(bar.width() // 2, bar.EDGE + 3)):
         assert bar.childAt(spot) in (None, bar.message)

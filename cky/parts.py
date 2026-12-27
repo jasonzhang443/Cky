@@ -21,7 +21,7 @@ def main() -> None:
     done("reading text")
     if sys.platform == "darwin":
         from .mac_reader import MacReader
-        reader, end = MacReader(), time.monotonic() + 60  # the first use after a macOS update takes a while
+        reader, end = MacReader(), time.monotonic() + 180  # the first use after installing took 100 s
         while not reader.ready and time.monotonic() < end:
             time.sleep(0.1)
         if not reader.ready:

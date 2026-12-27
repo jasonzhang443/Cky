@@ -30,5 +30,6 @@ Without a paid certificate, macOS ties the permissions a person gave to one exac
 - Claude Code is included exactly as Anthropic published it, and is not signed again. [Anthropic's conditions](https://code.claude.com/docs/en/legal-and-compliance) require that, and whoever publishes the installers must agree to its Commercial Terms.
 - People connect Claude with their own API key. Anthropic does not let other developers' apps offer Claude plan sign-in without its approval.
 - The speech model is included, so the first start downloads nothing.
+- Parts of the libraries that Cky never uses are left out, about 100 MB: `av.py` stands in for PyAV, which faster-whisper only needs for opening sound files, and unused text recognition models are dropped. Most of what is left is Claude Code (325 MB) and the speech model (140 MB).
 - Windows installs for one person in `%LOCALAPPDATA%\Programs\Cky`, which avoids the administrator prompt.
 - Settings stay when the app is removed, unless the person says yes to deleting them.
