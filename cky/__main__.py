@@ -1,6 +1,7 @@
 import sys
 import threading
 import time
+from dataclasses import fields
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFontDatabase
@@ -18,7 +19,7 @@ from .look import Looks, skin
 from .runner import Runner
 from .session import Session
 from .taught import Taught
-from .ui import Bar, Bridge, Cursor, Overlay, ratio
+from .ui import Bar, Bridge, Cursor, Overlay, pixels
 from .voice import Voice
 
 
@@ -61,7 +62,10 @@ def main() -> int:
         hands.on_borrow = lambda: ui.status.emit("Borrowing your pointer for a moment. This only answers to the real one.")
         hands.changed_since = lambda moment: eye.last_change > moment
         # macOS often cannot name the front app when that is Chrome or built like it, so it is never asked.
-        eye._tree.target = lambda: hands.pointer.app() if session.working else hands.pointer.front()
+        if eye._tree:
+            eye._tree.target = lambda: hands.pointer.app() if session.working else hands.pointer.front()
+        else:  # Linux, where a window manager's frame around the picture would catch the clicks
+            cursor.setWindowFlag(Qt.WindowType.X11BypassWindowManagerHint)
     usual = brains.ClaudeCodeBrain(settings, runner, session, timings)
 
     def addon_changed(on):
@@ -70,18 +74,22 @@ def main() -> int:
 
     session.brain = AddonBrain(usual, usual.prompt(), addon_changed)
 
+    worn = None
+
     def dress(*_):
-        look, dark, before = looks.now, app.styleHints().colorScheme() == Qt.ColorScheme.Dark, bar.look
-        new = skin(look, dark)
-        bar.set_look(look, dark)
+        nonlocal worn
+        look, before = looks.now, worn
+        worn = new = skin(look, app.styleHints().colorScheme() == Qt.ColorScheme.Dark)
+        bar.set_look(look, new)
         overlay.wear(new)
         if cursor:
-            cursor.wear(new)
-            if (look.pointer, look.pointer_scale) != (before.pointer, before.pointer_scale) and bar.box and not cursor.isVisible():
-                # Otherwise the change would only be seen the next time it works.
-                x, y, w, h = bar.box
-                below = y < app.primaryScreen().availableGeometry().center().y() * ratio()
-                cursor.glide([(x + w / 2, y + h + 50 if below else y - 70)])
+            cursor.wear(new, look.motion)
+            if before and any(getattr(before, f.name) != getattr(new, f.name) for f in fields(new) if f.name.startswith("pointer")):
+                area = bar.screen_now().availableGeometry()
+                x, y, w, h = bar.box or pixels(area)
+                top, bottom = pixels(area)[1], pixels(area)[1] + pixels(area)[3]
+                spot = y + h / 2 if not bar.box else y + h + 60 if y + h + 100 < bottom else max(top + 40, y - 70)
+                cursor.present(x + w / 2, spot, before.pointer_click != new.pointer_click, look.motion)
 
     dress()
     ui.look.connect(dress)
@@ -147,6 +155,8 @@ def main() -> int:
         screen_changed()
 
     app.primaryScreenChanged.connect(follow_screen)
+    app.screenAdded.connect(screen_changed)
+    app.screenRemoved.connect(screen_changed)
     follow_screen()
 
     focus = Focus()
@@ -160,7 +170,13 @@ def main() -> int:
         # Long enough for the watcher to list the window that is now in front.
         QTimer.singleShot(200, lambda: session.submit(text))
 
+    def dragged(x, y):
+        looks.moved(x, y)
+        if not bar.entry.text():
+            focus.give_back()
+
     ui.voice.connect(voice_state)
+    bar.moved.connect(dragged)
     ui.toggle.connect(hotkey)
     bar.mic_clicked.connect(toggle_mic)
     bar.submitted.connect(typed)

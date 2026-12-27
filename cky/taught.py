@@ -29,12 +29,15 @@ SECRET = re.compile(r"\b(?:password|passcode|pin code|pin is|card number|securit
 HELP = {"help", "what can i say", "what can you do", "what do you do", "how do i use you", "how does this work"}
 HELP_TEXT = ("Try: “open Chrome”, “scroll down”, “click Save”, “type hello”, or a whole task, such as “write a thank-you note in "
              "Notes”. Teach me: “when I say good morning, open Slack and Chrome”. Change me: “make yourself bigger”. "
+             "“Undo that” takes back what I did last. "
              "“Stop” or Esc twice always stops me.")
 
 
 class Taught:
     def __init__(self, path):
         self.path, self._lock = path, threading.Lock()
+        self._new = False
+        self._before = None  # what was kept before the last change
         self.phrases, self.notes = {}, []  # what is said, in plain words -> (as it was said, what it stands for)
         try:
             raw = json.loads(path.read_text("utf-8"))
@@ -44,6 +47,19 @@ class Taught:
             self.notes = [n for n in raw["notes"] if isinstance(n, str)]
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
+
+    def changed(self) -> bool:
+        """Whether the last thing said changed what is kept."""
+        was, self._new = self._new, False
+        return was
+
+    def undo(self) -> str:
+        if self._before is None:
+            return "There's nothing I learned to take back."
+        with self._lock:
+            (self.phrases, self.notes), self._before = self._before, None
+            self._save()
+        return "Taken back. What you taught me is as it was before."
 
     def _save(self):
         fresh = self.path.with_suffix(".new")
@@ -60,13 +76,21 @@ class Taught:
         if low in SHOW:
             return self.list()
         with self._lock:
-            for pattern in TEACH:
-                if m := pattern.fullmatch(text):
-                    return self._teach(m[1].strip(" .,!?\"“”"), m[2].strip().strip("\"“”"))
-            if m := NOTE.fullmatch(text):
-                return self._remember(f"{m[1]} {m[2]}" if m[1] else m[2])
-            if m := FORGET.fullmatch(text):
-                return self._forget(plain(m[1]))
+            before = dict(self.phrases), list(self.notes)
+            try:
+                return self._change(text)
+            finally:
+                if before != (self.phrases, self.notes):
+                    self._before, self._new = before, True
+
+    def _change(self, text: str) -> str | None:
+        for pattern in TEACH:
+            if m := pattern.fullmatch(text):
+                return self._teach(m[1].strip(" .,!?\"“”"), m[2].strip().strip("\"“”"))
+        if m := NOTE.fullmatch(text):
+            return self._remember(f"{m[1]} {m[2]}" if m[1] else m[2])
+        if m := FORGET.fullmatch(text):
+            return self._forget(plain(m[1]))
         return None
 
     def _teach(self, said: str, means: str) -> str:

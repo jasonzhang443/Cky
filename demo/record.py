@@ -34,9 +34,14 @@ SCENES = {
         ("Type meeting notes for Friday.", 2.2), ("Press enter twice.", 1.6),
         ("Type please bring your notes to the meeting.", 2.6), ("Select all.", 1.6), ("Press control B.", 1.8),
         ("Undo that.", 1.8), ("Delete the last word.", 2.2)]),
+    "cursor": (["chrome", SITE], [
+        ("Make your cursor bigger.", 2.0), ("Make your cursor a star.", 2.0),
+        ("Make your cursor blue with pink highlights.", 2.2), ("Give your cursor sparkles.", 2.0),
+        ("Change your click effect to sparks.", 2.0), ("Click search walks.", 2.2), ("Reset your cursor.", 2.4),
+        ("Click search walks.", 2.4)]),
     "look": (["chrome", SITE], [
-        ("Make yourself bigger.", 2.0), ("Make your highlights green.", 2.0), ("Cky, dark mode.", 2.2),
-        ("Make yourself blue.", 2.2), ("Undo that.", 2.0)]),
+        ("Make yourself bigger.", 2.0), ("Cky, dark mode.", 2.2), ("Make yourself 90% transparent.", 2.6),
+        ("Make yourself solid.", 2.0), ("Make your highlights green.", 2.0), ("Reset yourself.", 2.2)]),
 }
 
 
@@ -115,6 +120,7 @@ def film(scene: str, out: Path):
         time.sleep(9)
         config = desk.home / "config" / NAME
         config.mkdir(parents=True)
+        (config / "settings.json").write_text('{"own_pointer": true}')  # the pointer Mac and Windows show
         speech = Path.home() / ".cache" / NAME / "speech"  # keep the speech model between runs
         speech.mkdir(parents=True, exist_ok=True)
         (config / "speech").symlink_to(speech)

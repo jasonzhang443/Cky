@@ -14,8 +14,18 @@ from dataclasses import asdict, dataclass, field, fields, replace
 ORANGE, PURPLE = "#f0713c", "#8b3df0"
 WORDS = {"hint": "Say it, or type it here", "ready": "Ready", "listening": "Listening", "off": "Microphone off"}
 LONGEST = 60  # letters in one of the words above
-LIMITS = {"scale": (0.75, 2.0), "width": (320, 760), "text_size": (0.85, 1.6), "opacity": (0.75, 1.0),
-          "corners": (0.0, 1.0), "pointer_scale": (0.7, 2.5)}
+LIMITS = {"scale": (0.75, 2.0), "width": (320, 760), "text_size": (0.85, 1.6), "opacity": (0.07, 1.0),
+          "corners": (0.0, 1.0), "pointer_scale": (0.7, 2.5), "pointer_relief": (0.3, 1.8)}
+# What our own pointer can look like, and how people may ask for it. The first of each is the standard one.
+SHAPES = {"circle": r"circle|round|circular|dot|ball", "arrow": r"arrow(?: ?head)?|paper (?:air)?plane|(?:old|first|earlier) arrow",
+          "classic": r"(?:classic|normal|regular)(?: arrow)?|arrow with a tail", "ring": r"ring|hoop|donut", "diamond": r"diamond|gem|square",
+          "star": r"star", "heart": r"heart", "triangle": r"triangle|triangular", "drop": r"(?:tear|water|rain)? ?drop"}
+TEXTURES = {"smooth": r"smooth|plain|flat|clean|no texture", "feather": r"feathers?|feathered|feathery|ridges|ridged|textured|texture",
+            "stripes": r"stripes?|striped|stripy|lines", "dots": r"dots|dotted|polka ?dots?|spots|spotted",
+            "grain": r"grain|grainy|sand|sandy|gritty|rough", "sparkle": r"sparkles?|sparkly|sparkling|glitter|glittery",
+            "waves": r"waves|wavy", "checks": r"checks|checked|checkered|checkerboard"}
+CLICKS = {"rings": r"rings?|ripples?|circles?|waves?", "burst": r"bursts?|sparks?|sparkles?|explosions?|fireworks?|confetti|splash",
+          "pulse": r"pulses?|glow|flash|bubble", "none": r"none|nothing|off|no effect"}
 COLORS = {
     "red": "#e5484d", "orange": ORANGE, "yellow": "#f5c542", "gold": "#d4a72c", "green": "#30a46c", "lime": "#99d52a",
     "mint": "#7ce2c4", "teal": "#12a594", "turquoise": "#2dd4bf", "cyan": "#22c7e0", "blue": "#3b82f6",
@@ -81,6 +91,12 @@ class Look:
     accent: str = ORANGE     # the mark, the main button and the light that runs while working
     highlight: str = ""      # the second color, which accent runs into. Empty: one that goes with accent
     pointer: str = ""        # empty: the same as accent
+    pointer_highlight: str = ""  # its second color. Empty: one that goes with the first
+    pointer_edge: str = ""   # its outline. Empty: none, only a soft glow
+    pointer_shape: str = "circle"
+    pointer_texture: str = "smooth"  # flat
+    pointer_relief: float = 1.0  # how strong the texture is
+    pointer_click: str = "rings"
     background: str = ""     # empty: from the theme
     text: str = ""           # empty: whatever reads best on the background
     font: str = ""           # empty: the computer's own
@@ -88,6 +104,7 @@ class Look:
     corners: float = 1.0     # 0 is square, 1 is fully round
     pointer_scale: float = 1.0
     place: str = "top right"
+    spot: str = ""           # where the person dragged the bar to, such as "250,90". Empty: at place
     compact: bool = False    # without the typing field
     motion: bool = True
     words: dict = field(default_factory=dict)  # only what differs from WORDS
@@ -115,6 +132,11 @@ class Skin:
     glow: str
     pointer: str
     pointer_glow: str
+    pointer_edge: str
+    pointer_shape: str
+    pointer_texture: str
+    pointer_relief: float
+    pointer_click: str
     font: str
 
 
@@ -139,7 +161,9 @@ def skin(look: Look, dark: bool) -> Skin:
     return Skin(look.scale, look.width, look.text_size, look.opacity, look.corners, look.pointer_scale,
                 paper, raised, mix(paper, best, 0.16), ink, readable(mix(ink, paper, 0.36), behind, 4.5),
                 accent, ink_for(accent), look.highlight or partner(look.accent), pointer,
-                look.highlight or partner(pointer), look.font)
+                look.pointer_highlight or (not look.pointer and look.highlight) or partner(pointer),
+                look.pointer_edge,
+                look.pointer_shape, look.pointer_texture, look.pointer_relief, look.pointer_click, look.font)
 
 
 def between(a: Skin, b: Skin, part: float) -> Skin:
@@ -148,7 +172,7 @@ def between(a: Skin, b: Skin, part: float) -> Skin:
     out = {}
     for f in fields(Skin):
         x, y = getattr(a, f.name), getattr(b, f.name)
-        out[f.name] = y if f.name == "font" else mix(x, y, part) if isinstance(x, str) else x + (y - x) * part
+        out[f.name] = y if f.name in ("font", "pointer_shape", "pointer_texture", "pointer_click") else (mix(x, y, part) if x and y else y) if isinstance(x, str) else x + (y - x) * part
     return Skin(**out)
 
 
@@ -190,17 +214,29 @@ def _font(value: str, fonts) -> str:
     raise ValueError(f"I can't find the font {value} on this computer.")
 
 
+def _named(kinds: dict, value) -> str | None:
+    return next((name for name, ways in kinds.items() if re.fullmatch(ways, str(value).strip().lower())), None)
+
+
+KINDS = {"pointer_shape": SHAPES, "pointer_texture": TEXTURES, "pointer_click": CLICKS}
+COLORED = ("accent", "highlight", "pointer", "pointer_highlight", "pointer_edge", "background", "text")
+
+
 def restyled(look: Look, changes: dict, fonts=()) -> Look:
     """A new look with these changes. ValueError says what was wrong, and then nothing has changed."""
     new = {}
     for name, value in changes.items():
         if name in LIMITS:
             new[name] = _number(name, value, getattr(look, name))
-        elif name in ("accent", "highlight", "pointer", "background", "text"):
+        elif name in COLORED:
             made = "" if value in ("", "default") else color_of(str(value))
             if made is None:
                 raise ValueError(f"I don't know the color {value}.")
             new[name] = made or (ORANGE if name == "accent" else "")
+        elif name in KINDS:
+            if not (kind := value if value in KINDS[name] else _named(KINDS[name], value)):
+                raise ValueError(f"{name.replace('_', ' ')} can be " + ", ".join(KINDS[name]))
+            new[name] = kind
         elif name == "theme":
             if value not in ("auto", "dark", "light"):
                 raise ValueError("theme is auto, dark or light")
@@ -210,7 +246,11 @@ def restyled(look: Look, changes: dict, fonts=()) -> Look:
         elif name == "font":
             new[name] = _font(value, fonts)
         elif name == "place":
-            new[name] = _place(value)
+            new |= {"place": _place(value), "spot": ""}
+        elif name == "spot":
+            if not re.fullmatch(r"(?:-?\d{1,6},-?\d{1,6})?", str(value)):
+                raise ValueError("spot is x,y")
+            new[name] = value
         elif name in ("compact", "motion"):
             if not isinstance(value, bool):
                 raise ValueError(f"{name} is true or false")
@@ -227,6 +267,9 @@ def restyled(look: Look, changes: dict, fonts=()) -> Look:
             new[name] = {k: v for k, v in words.items() if v and v != WORDS[k]}
         else:
             raise ValueError(f"unknown part {name!r}")
+    if isinstance(changes.get("pointer_relief"), str) and "pointer_texture" not in new and look.pointer_texture == "smooth":
+        # A flat pointer has no texture to make stronger, so give it one.
+        new = {k: v for k, v in new.items() if k != "pointer_relief"} | {"pointer_texture": "feather"}
     return replace(look, **new)
 
 
@@ -245,8 +288,12 @@ def describe(old: Look, new: Look) -> str:
             said.append({"scale": "size", "text_size": "text", "pointer_scale": "pointer"}[f.name] + f" {b:.0%}{end}")
         elif f.name == "words":
             said.append("new text")
-        elif f.name == "place":
-            said.append("moved to the " + b)
+        elif f.name == "place" or f.name == "spot" and not b and old.place == new.place:
+            said.append("moved to the " + new.place)
+        elif f.name == "spot":
+            continue
+        elif f.name == "opacity":
+            said.append(f"background {1 - b:.0%} see-through" if b < 1 else "solid background")
         elif f.name == "theme":
             said.append("matching your computer" if b == "auto" else f"{b} mode")
         elif f.name == "compact":
@@ -255,14 +302,18 @@ def describe(old: Look, new: Look) -> str:
             said.append("animations on" if b else "animations off")
         elif f.name == "font":
             said.append("font " + (b or "back to standard"))
-        elif f.name in ("accent", "highlight", "pointer", "background", "text"):
+        elif f.name in KINDS:
+            said.append({"pointer_shape": f"pointer shape {b}", "pointer_texture": f"pointer texture {b}",
+                         "pointer_click": f"click effect {b}"}[f.name])
+        elif f.name in COLORED:
             name = next((k for k, v in COLORS.items() if v == b), b or "back to standard")
-            said.append(f"{f.name} {name}" if f.name != "text" else f"text color {name}")
+            part = {"text": "text color", "pointer_highlight": "pointer highlights", "pointer_edge": "pointer outline"}.get(f.name, f.name)
+            said.append(f"{part} {name}")
         else:
-            said.append({"width": "wider" if b > a else "narrower", "opacity": "more solid" if b > a else "more see-through",
-                         "corners": "rounder" if b > a else "squarer"}[f.name])
+            said.append({"width": "wider" if b > a else "narrower", "corners": "rounder" if b > a else "squarer",
+                         "pointer_relief": "stronger texture" if b > a else "softer texture"}[f.name])
     line = ", ".join(said)
-    return line[0].upper() + line[1:] + "."
+    return line[:1].upper() + line[1:] + "."
 
 
 # Understanding a sentence
@@ -272,8 +323,13 @@ _THING = r"(?:bar|interface|ui|look|appearance|size|design|style|theme|widget)"
 OWNER = rf"(?:your|{NAME}(?:'s|’s)?|its)"
 WHOLE = re.compile(rf"(?:{NAME}|yourself|you|your ?self|{OWNER} (?:own )?(?:whole |entire )?{_THING}|the (?:bar|interface|ui)|the {NAME} {_THING})")
 PARTS = {"text": r"text|words|letters|lettering|writing|placeholder|hint|greeting|message|prompt", "font": r"font|typeface",
-         "pointer": r"(?:mouse )?(?:pointer|cursor)|arrow|mouse", "background": r"background|backdrop",
+         "pointer": r"(?:mouse )?(?:pointer|cursor|curser)|arrow|mouse", "background": r"background|backdrop",
          "accent": r"accent|buttons?|main colou?r", "highlight": r"highlights?|second colou?r", "corners": r"corners|edges"}
+# "The cursor" is ours too, because we could not change the person's own. "My cursor" is theirs, and is left alone.
+POINTER = rf"(?:(?:the )?{OWNER} (?:own )?|the )?(?:mouse )?(?:pointer|cursor|curser)"
+CLICK = r"(?:click(?:ing)?(?: (?:effects?|animations?|ripples?|rings?))|clicks|ripples?)"
+SIDES = {"pointer_highlight": r"highlights?|second colou?r", "pointer_texture": r"textures?|patterns?|surface",
+         "pointer_edge": r"outline|border|rim|edges?", "pointer_click": CLICK}
 LEAD = re.compile(r"^(?:(?:hey|hi|ok|okay|um|uh|so|now|please|just|also|and|then|can you|could you|would you|will you|"
                   r"i want you to|i'd like you to|i want to|let's|go ahead and)\b[\s,]*)+", re.I)
 HOW_MUCH = {"a little": .1, "a little bit": .1, "a bit": .1, "a tiny bit": .05, "slightly": .1, "somewhat": .1, "even": .2,
@@ -286,19 +342,32 @@ VERBS = r"(?:make|change|move|open|type|search|go|turn|set|click|press|send|clos
 QUOTES = "\"“”'‘’"
 
 
-def _part_of(words: str, recent: bool) -> str | None:
-    words = re.sub(r"\s+", " ", words.strip().lower())
+def _part_of(words: str, recent: str) -> str | None:
+    """The part of the look that these words name. recent is the part that "it" means now, or empty."""
+    words = re.sub(r"\s+", " ", words.strip().lower().replace("’", "'"))
+    if m := re.fullmatch(rf"(?:the )?(.+?) (?:of|on|for|from) ({POINTER}|{OWNER} mouse)", words):
+        words = f"{m[2]}'s {m[1]}"
+    for part, names in SIDES.items():
+        if re.fullmatch(rf"(?:{POINTER}|{OWNER} mouse)(?:'?s)? (?:{names})", words):
+            return part
+        if (part == "pointer_click" or recent == "pointer") and \
+                re.fullmatch(rf"(?:{OWNER} {'|the |' if recent else ''})(?:{names})", words):
+            return part
+    if re.fullmatch(rf"(?:{POINTER}|{OWNER} mouse)(?:'?s)?(?: (?:size|colou?rs?|shape|style|look))?", words):
+        return "pointer"
     if WHOLE.fullmatch(words):
         return "all"
     if recent and words in ("it", "that", "this", "everything", "size", "the size", "the whole thing"):
-        return "all"
+        return recent
     tail = r"(?: (?:size|colou?r|shape|style))?"
     for part, names in PARTS.items():
         owner = rf"{OWNER} (?:own )?" if not recent else rf"(?:{OWNER} (?:own )?|the )?"
         if re.fullmatch(rf"{owner}(?:{names}){tail}", words) or re.fullmatch(rf"the (?:{names}){tail} (?:in|on|of) (?:{WHOLE.pattern})", words):
             return part
-    if recent and re.fullmatch(r"(?:the |your )?colou?r", words):
-        return "all"
+    if recent and re.fullmatch(r"(?:the |your )?(?:colou?r|shape)", words):
+        return recent
+    if m := re.fullmatch(rf"(?:{OWNER} {'|the |' if recent else ''})(?:background )?(opacity|transparency)", words):
+        return m[1]
     if re.fullmatch(rf"{OWNER} colou?r", words):
         return "all"
     return None
@@ -328,11 +397,95 @@ def _sized(part: str, value: str) -> dict | None:
     return None
 
 
+CLEAR = r"(?:transparent|see[- ]?through|translucent|glassy|clear|invisible)"
+
+
+def _clear(value: str) -> dict | None:
+    """How see-through the bar gets. Factors work on what is left of the background, so each step looks alike."""
+    lowest = LIMITS["opacity"][0]
+    if m := re.fullmatch(rf"(\d+(?:\.\d+)?) ?(?:%|percent) (?:({CLEAR}|transparency)|solid|opaque|opacity)", value):
+        n = float(m[1]) / 100
+        return {"opacity": 1 - n if m[2] else n}
+    if re.fullmatch(rf"(?:completely|fully|totally|entirely|almost completely|as|super|very|extremely|really) {CLEAR}(?: as possible| as you can)?", value):
+        return {"opacity": .15 if re.match("super|very|extremely|really", value) else lowest}
+    if m := re.fullmatch(rf"(?:(a little|a little bit|a bit|slightly|much|a lot|way|far|even) )?(more|less) {CLEAR}", value):
+        factor = {"much": .3, "a lot": .3, "way": .3, "far": .3, "even": .6, None: .6}.get(m[1], .8)
+        return {"opacity": f"x{factor if m[2] == 'more' else 1 / factor:.3f}"}
+    if m := re.fullmatch(rf"(\d+|two|three|four|five|ten) times (?:more {CLEAR}|as {CLEAR})", value):
+        n = {"two": 2, "three": 3, "four": 4, "five": 5, "ten": 10}.get(m[1]) or max(1, int(m[1]))
+        return {"opacity": f"x{1 / n:.3f}"}
+    if re.fullmatch(rf"(?:half |semi[- ]?)?{CLEAR}", value):
+        return {"opacity": .5}
+    if m := re.fullmatch(r"(?:(more|less) )?(?:solid|opaque)", value):
+        return {"opacity": "x1.667" if m[1] == "more" else "x0.6" if m[1] else 1.0}
+    return None
+
+
+def _pointed(value: str) -> dict | None:
+    """What a description of the pointer sets, such as "a big blue star with purple highlights". All of it must make sense."""
+    out = {}
+
+    def take(words: str) -> bool:
+        words = re.sub(r"^(?:(?:a|an|the|some|with|in|have|has|look|like|of|shaped like)\b\s*)+|\s*\b(?:shape|cursor|pointer|colou?rs?)$|[ -]shaped$", "", words.strip()).strip()
+        if not words:
+            return True
+        if m := re.fullmatch(r"(.+?) (?:highlights?|accents?)", words):
+            got = {"pointer_highlight": color_of(m[1])}
+        elif m := re.fullmatch(r"(.+?) (?:outline|border|edges?|rim)", words):
+            got = {"pointer_edge": color_of(m[1])}
+        elif m := re.fullmatch(r"(more|stronger|bolder|rougher|less|softer|weaker|subtler) ?(?:textures?|textured|patterns?)?", words):
+            got = {"pointer_relief": "x1.35" if m[1] in ("more", "stronger", "bolder", "rougher") else "x0.7"}
+        elif made := color_of(words):
+            got = {"pointer_highlight" if "pointer" in out else "pointer": made}
+        elif (got := _sized("pointer", words)) is None:
+            words = re.sub(r" (?:textures?|patterns?)$", "", words)
+            shape, texture = _named(SHAPES, words), _named(TEXTURES, words)
+            got = {"pointer_shape": shape} if shape else {"pointer_texture": texture}
+        if None not in got.values() and not set(got) & set(out):
+            out.update(got)
+            return True
+        # Several words: some of them first, then the rest.
+        for spot in (i.start() for i in re.finditer(" ", words)):
+            before = dict(out)
+            if take(words[:spot]) and take(words[spot:]):
+                return True
+            out.clear()
+            out.update(before)
+        return False
+
+    return out if all(take(chunk) for chunk in re.split(r",? and |, | with | plus ", value)) and out else None
+
+
+def _about(changes) -> str:
+    """The part that "it" means after these changes."""
+    names = set(changes)
+    return "pointer" if all(n.startswith("pointer") for n in names) else "text" if names <= {"text", "text_size", "font"} \
+        else "background" if names == {"background"} else "all"
+
+
 def _valued(part: str, value: str, look: Look, fonts) -> dict | None:
     """What setting this part to this value changes, or None when the value makes no sense for it."""
     value = re.sub(r"^(?:be |look |to be |to )|(?: again| instead| please)$", "", value.strip().lower().rstrip(".!?,")).strip()
+    if part.startswith("pointer") and re.fullmatch(r"(?:back to )?(?:the |its |your )?(?:normal|default|original|standard|usual)(?: (?:look|one|shape|style|colou?rs?))?", value):
+        usual = Look()
+        return {f.name: getattr(usual, f.name) for f in fields(Look) if f.name == part or part == "pointer" and f.name.startswith("pointer")}
+    if part in ("pointer_highlight", "pointer_edge"):
+        return {part: made} if (made := color_of(value)) else None
+    if part == "pointer_click":
+        value = re.sub(r"^(?:an? |some )|^like (?:an? )?| (?:effect|animation)s?$", "", value)
+        return {part: kind} if (kind := _named(CLICKS, value)) else None
+    if part == "pointer_texture":
+        return _pointed(f"{value} texture") if re.match(r"more|less|strong|soft|bold|weak|subtle", value) else \
+            {part: kind} if (kind := _named(TEXTURES, re.sub(r"^(?:an? |some )", "", value))) else None
     if (got := _sized(part, value)) is not None:
         return got
+    if part == "pointer":
+        return _pointed(value)
+    if part in ("opacity", "transparency"):
+        if m := re.fullmatch(r"(\d+(?:\.\d+)?) ?(?:%|percent)?", value):
+            return _clear(f"{m[1]}% {part}")
+        up = {"maximum": 1, "the maximum": 1, "full": 1, "minimum": 0, "the minimum": 0, "zero": 0}.get(value)
+        return {"opacity": LIMITS["opacity"][up if part == "opacity" else 1 - up]} if up is not None else None
     much = next((k for k in sorted(HOW_MUCH, key=len, reverse=True) if k and value.startswith(k + " ")), "")
     bare = value[len(much):].strip()
     more = re.sub(r"^more ", "", bare)
@@ -344,10 +497,8 @@ def _valued(part: str, value: str, look: Look, fonts) -> dict | None:
             if not now or (bare == "darker") == (ink_for(now) != "#ffffff") and not look.background:
                 return {"theme": "dark" if bare == "darker" else "light"}
             return {"background": mix(now, "#000000" if bare == "darker" else "#ffffff", 0.3)}
-        if more in ("transparent", "see-through", "see through", "translucent", "glassy"):
-            return {"opacity": look.opacity - 0.1 if more != bare else 0.8}
-        if more in ("solid", "opaque"):
-            return {"opacity": 1.0}
+        if got := _clear(value):
+            return got
     if part in ("all", "corners"):
         if more in ("round", "rounder", "rounded", "rounded corners", "round corners"):
             return {"corners": min(1.0, look.corners + 0.35) if more == "rounder" else 1.0}
@@ -372,7 +523,7 @@ def _valued(part: str, value: str, look: Look, fonts) -> dict | None:
     return None
 
 
-def _word_key(words: str, look: Look, recent: bool) -> str | None:
+def _word_key(words: str, look: Look, recent: str) -> str | None:
     """Which of the app's own words this names: by what it says now, or as "your listening text"."""
     owned = re.match(rf"{OWNER} ", words, re.I)
     bare = re.sub(rf"^(?:{OWNER} |the )", "", words.strip(), flags=re.I)
@@ -383,7 +534,7 @@ def _word_key(words: str, look: Look, recent: bool) -> str | None:
     return key if key and (owned or recent or key == "hint") else None
 
 
-def _one(text: str, look: Look, recent: bool, fonts) -> dict | None:
+def _one(text: str, look: Look, recent: str, fonts) -> dict | None:
     text = LEAD.sub("", text.strip()).strip()
     named = re.match(rf"{NAME}\b[\s,]+", text, re.I)
     if named and not re.match(r"['’]s\b", text[named.end() - 1:]):
@@ -394,10 +545,30 @@ def _one(text: str, look: Look, recent: bool, fonts) -> dict | None:
     text = re.sub(r"(?:,?\s+(?:please|for me|now|right now|thanks|thank you))+[.!?]*$", "", text, flags=re.I).strip()
     if not re.search(rf"[{QUOTES}]$", text):
         text = text.rstrip("., ")
-    self_, low = bool(named) or recent, text.lower().rstrip(".!?, ")
+    self_, low = bool(named) or bool(recent), text.lower().rstrip(".!?, ")
+
+    def valued(part: str, value: str) -> dict | None:
+        got = _valued(part, value, look, fonts)
+        # "Make it compact" after a change to the pointer can only mean the bar.
+        return _valued("all", value, look, fonts) if got is None and part == recent != "all" else got
 
     if re.fullmatch(rf"(?:turn|switch) (?:off|on) {OWNER} (?:animations?|motion)|(?:turn|switch) {OWNER} (?:animations?|motion) (?:off|on)|stop {OWNER} animations?", low):
         return {"motion": bool(re.search(r"\bon\b", low))}
+
+    # Our pointer, in other words than "make it ..."
+    if m := re.fullmatch(rf"(?:remove|delete|hide|lose|turn off|switch off|stop|no) (.+)", low):
+        if (part := _part_of(m[1], recent)) in ("pointer_texture", "pointer_click"):
+            return {part: "smooth" if part == "pointer_texture" else "none"}
+        return {part: ""} if part == "pointer_highlight" else None
+    if m := re.fullmatch(rf"(?:add|put) (.+) (?:to|on|onto) (.+)", low):
+        return _pointed(m[1]) if _part_of(m[2], recent) == "pointer" else None
+    if m := re.fullmatch(rf"use (.+) (?:as|for|on) (.+)", low):
+        part = _part_of(m[2], recent) or ""
+        return _valued(part, m[1], look, fonts) if part.startswith("pointer") else None
+    if m := re.fullmatch(r"(?:use|show|i want) (an? .+) (?:cursor|pointer)", low):
+        return _pointed(m[1])
+    if m := re.fullmatch(r"reset (.+)", low):
+        return _valued("pointer", "normal", look, fonts) if _part_of(m[1], recent) == "pointer" and not (recent and m[1] == "it") else None
 
     # Words
     said = None
@@ -406,10 +577,10 @@ def _one(text: str, look: Look, recent: bool, fonts) -> dict | None:
             said = (_word_key(m[3], look, True) if m[3] else "hint"), m[2]
     elif m := re.fullmatch(r"(?:say|write|put) (.+?) instead of (.+)", text, re.I | re.S):
         said = (_word_key(m[2], look, True) if self_ else None), m[1]
-    elif m := re.fullmatch(r"(?:change|set|replace|rename|switch|turn) (.+?) (?:to say|to read|to|with|into) (.+)", text, re.I | re.S):
+    elif m := re.fullmatch(r"(?:change|set|replace|rename|switch|turn) (.+?) (?:to say|to look like|to be|to read|to|with|into) (.+)", text, re.I | re.S):
         part, value = _part_of(m[1], recent), m[2].strip()
         quoted = value[:1] in QUOTES
-        if part and not quoted and (got := _valued(part, value, look, fonts)) is not None:
+        if part and not quoted and (got := valued(part, value)) is not None:
             return got
         said = _word_key(m[1], look, recent) or ("hint" if part == "text" else None), value
         if part == "all" and quoted:
@@ -420,15 +591,15 @@ def _one(text: str, look: Look, recent: bool, fonts) -> dict | None:
             return None
         return {"words": {key: value.strip(QUOTES)}}
 
-    if m := re.fullmatch(rf"(?:make|turn|paint|color|colour|set) (.+)", low):
+    if m := re.fullmatch(rf"(?:make|turn|paint|color|colour|set|give|change) (.+)", low):
         # The value is the longest ending that fits a known part before it.
         spots = [i.start() for i in re.finditer(" ", m[1])]
         for spot in reversed(spots):
             if part := _part_of(m[1][:spot], recent):
-                return _valued(part, m[1][spot:], look, fonts)
+                return valued(part, m[1][spot:])
         return None
     if m := re.fullmatch(r"(?:be|get|become|grow|look) (.+)", low):
-        return _sized("all", m[1]) if not self_ else _valued("all", m[1], look, fonts)
+        return _sized("all", m[1]) if not self_ else valued(recent or "all", m[1])
     if m := re.fullmatch(r"(shrink|enlarge|grow|widen|expand|collapse) (.+?)(?: (a little|a bit|a little bit|a lot|slightly))?(?: by (\d+) ?(?:%|percent))?", low):
         if not (part := _part_of(m[2], recent)):
             return None
@@ -452,9 +623,11 @@ def _one(text: str, look: Look, recent: bool, fonts) -> dict | None:
         return None
     if self_:
         if low in ("bigger", "smaller", "larger") or re.fullmatch(r"(?:(?:even|a bit|a little|a little bit|a lot|much) )?(?:bigger|smaller|larger|wider|narrower|darker|lighter|rounder)|(?:more|less) .+", low):
-            return _valued("all", low, look, fonts)
+            return valued("all" if named else recent, low)
         if m := re.fullmatch(r"(?:go|use|switch to|try) (.+)", low):
-            return _valued("all", m[1], look, fonts)
+            return valued("all" if named else recent, m[1])
+        if recent == "pointer":  # "a star", "with stripes"
+            return _pointed(low)
     return None
 
 
@@ -473,23 +646,29 @@ def resets(text: str, recent: bool) -> bool:
                              rf"go back to {OWNER} (?:normal|default|original|old|usual) (?:look|self|style|appearance)", low))
 
 
-def parse(text: str, look: Look, recent: bool = False, fonts=()) -> Look | None:
-    """The new look, or None if the sentence is not surely about the app's own look."""
+def parse(text: str, look: Look, recent: str | bool = "", fonts=()) -> Look | None:
+    """The new look, or None if the sentence is not surely about the app's own look.
+
+    recent is the part changed just before, which "it" then means. True stands for the whole.
+    """
+    recent = "all" if recent is True else recent or ""
+    if (got := _one(text, look, recent, fonts)) and "words" not in got:  # "make your cursor orange and purple"
+        return restyled(look, got, fonts)
     # Quoted words are kept whole while the sentence is split.
     quoted = re.findall(r'["“][^"”]+["”]', text)
     hidden = re.sub(r'["“][^"”]+["”]', "\0", text.strip())
     parts = [re.sub("\0", lambda _: quoted.pop(0), part) for part in re.split(r",?\s+(?:and then|then|and)\s+|,\s+", hidden)]
     if len(parts) > 1:
-        new = look
+        new, now = look, recent
         for i, part in enumerate(parts):
-            got = _one(part, new, recent or i > 0, fonts)
+            got = _one(part, new, now, fonts)
             if got is None and i:  # "make yourself smaller and blue"
-                got = _valued("all", part, new, fonts)
+                got = _valued(now, part, new, fonts) or _valued("all", part, new, fonts)
             if got is None:
                 break
             if i and "words" in got and not re.search(r'["”]', part):
                 break
-            new = restyled(new, got, fonts)
+            new, now = restyled(new, got, fonts), _about(got)
         else:
             return new
     got = _one(text, look, recent, fonts)
@@ -502,7 +681,7 @@ class Looks:
     def __init__(self, path, on_change=lambda look: None, fonts=()):
         self.path, self.on_change, self.fonts = path, on_change, fonts
         self._lock, self._before = threading.RLock(), []
-        self.now = Look()
+        self.now, self._last = Look(), "all"  # _last: the part changed last, which "it" may mean
         try:
             raw = json.loads(path.read_text("utf-8"))
         except (OSError, ValueError):
@@ -535,8 +714,17 @@ class Looks:
             if resets(text, recent):
                 self._wear(Look())
                 return "Back to my standard look."
-            new = parse(text, self.now, recent, self.fonts)
-            return None if new is None else self._wear(new)
+            new = parse(text, self.now, recent and self._last, self.fonts)
+            if new is None:
+                return None
+            if changed := [f.name for f in fields(Look) if getattr(new, f.name) != getattr(self.now, f.name)]:
+                self._last = _about(changed)
+            return self._wear(new)
+
+    def moved(self, x: int, y: int):
+        """The person dragged the bar. Not a step for undo, since they can drag it back."""
+        with self._lock:
+            self._wear(restyled(self.now, {"spot": f"{x},{y}"}), remember=False)
 
     def _undo(self) -> str:
         if not self._before:

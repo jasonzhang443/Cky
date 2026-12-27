@@ -2,7 +2,14 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
-## Next
+## 0.4.0
+- The pointer is now a flat orange dot with a purple edge and a soft glow, without the dark outline. It clicks with its middle.
+- Change the pointer while Cky runs: "make your cursor a star", "give the cursor stripes", "make it bigger", "change your click effect to sparks". It shows itself for a moment.
+- The bar's background can fade much further, down to 7%. Text and buttons stay solid.
+- Drag the bar anywhere, on any screen. It stays there, also after a restart, and comes back into view if that screen is gone.
+- When the bar makes room for a click, it goes back afterwards.
+- A phrase that you taught Cky can change its look, and comes before Cky's own guess about the same words.
+- "Undo that" takes back whatever Cky did last, for up to two minutes: it scrolls back, undoes typing, drops something it just learned, or asks Claude to reverse a task. "Undo" alone is still the undo of the app in front.
 - An experimental [add-on for Claude Code](addon/README.md): your own Claude Code can do the thinking, so you don't need an API key. Tested on Linux with a stand-in for Claude, not yet with a real Claude account, on a Mac or on a Windows PC.
 
 ## 0.3.0

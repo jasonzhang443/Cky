@@ -8,13 +8,14 @@ import math
 import sys
 import time
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QConicalGradient, QFont, QFontMetricsF, QLinearGradient, QPainter, QPen, QPolygonF
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtGui import QColor, QConicalGradient, QFont, QFontMetricsF, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
                                QWidget)
 
 from . import NAME, pointer_art
 from .look import Look, Skin, between, skin
+from .motion import path
 
 FLOATING = (Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool
             | Qt.WindowType.NoDropShadowWindowHint)
@@ -24,16 +25,16 @@ def style(s: Skin, k: float) -> str:
     """The style sheet for a skin, k times the standard size."""
     def px(size):
         return f"{max(1, round(size * k))}px"
-    letters = k * s.text_size
+    letters, quiet = k * s.text_size, s.ink if clearing(s) else s.quiet
     font = f'font-family: "{s.font.replace(chr(34), "")}";' if s.font else ""
     return f"""
 * {{ font-size: {round(14 * letters)}px; {font} }}
 QDialog {{ background: {s.paper}; }}
 QLabel {{ color: {s.ink}; background: transparent; }}
-#said {{ color: {s.quiet}; font-size: {round(12.5 * letters)}px; }}
+#said {{ color: {quiet}; font-size: {round(12.5 * letters)}px; }}
 #ask {{ font-size: {round(15 * letters)}px; font-weight: 600; }}
 QLineEdit {{ background: transparent; color: {s.ink}; border: none; border-radius: {px(10 * s.corners)};
-  padding: {px(7)} {px(8)}; placeholder-text-color: {s.quiet};
+  padding: {px(7)} {px(8)}; placeholder-text-color: {quiet};
   selection-background-color: {s.accent}; selection-color: {s.on_accent}; }}
 QLineEdit:focus, QDialog QLineEdit {{ background: {s.raised}; }}
 QPushButton {{ color: {s.ink}; background: {s.raised}; border: {px(2)} solid transparent;
@@ -61,14 +62,100 @@ def ratio(screen=None) -> float:
     return 1.0 if sys.platform == "darwin" else (screen or QApplication.primaryScreen()).devicePixelRatio()
 
 
+def pixels(box: QRect) -> tuple[int, int, int, int]:
+    """A place in Qt's units as pointer units. Every screen has its own ratio, counted from its own corner."""
+    screen = QApplication.screenAt(box.center()) or QApplication.primaryScreen()
+    r, start = ratio(screen), screen.geometry().topLeft()
+    return (round(start.x() + (box.x() - start.x()) * r), round(start.y() + (box.y() - start.y()) * r),
+            round(box.width() * r), round(box.height() * r))
+
+
+def from_pixels(x: float, y: float) -> QPointF:
+    """The other way round."""
+    for screen in (QApplication.primaryScreen(), *QApplication.screens()):
+        g, r = screen.geometry(), ratio(screen)
+        if 0 <= x - g.x() < g.width() * r and 0 <= y - g.y() < g.height() * r:
+            break
+    else:
+        g, r = QApplication.primaryScreen().geometry(), ratio()
+    return QPointF(g.x() + (x - g.x()) / r, g.y() + (y - g.y()) / r)
+
+
 def screen_at(area: dict | None):
     """The Qt screen that starts where the watched display does. Qt scales sizes, not starting points."""
     return next((s for s in QApplication.screens() if area and (s.geometry().x(), s.geometry().y())
                  == (area["left"], area["top"])), QApplication.primaryScreen())
 
 
+def draw_halo(widget: QWidget, draw) -> None:
+    """Repeats a widget's text in the background's color just around itself, so that it stays clear over anything.
+
+    draw(painter, offset) draws the text once. The result is kept, because the bar repaints often while it works.
+    """
+    strength = clearing(widget.skin)
+    if widget.solid() or not strength:
+        return
+    key = (widget.text(), widget.size(), widget.skin, widget.k, widget.devicePixelRatioF(), draw(None, None))
+    if getattr(widget, "halo", (None,))[0] != key:
+        made = QPixmap(widget.size() * widget.devicePixelRatioF())
+        made.setDevicePixelRatio(widget.devicePixelRatioF())
+        made.fill(Qt.GlobalColor.transparent)
+        p, color = QPainter(made), QColor(widget.skin.paper)
+        p.setFont(widget.font())
+        for reach, alpha in ((4.6, .22), (3, .5), (1.6, 1)):
+            color.setAlphaF(alpha * strength)
+            p.setPen(color)
+            for i in range(12):
+                draw(p, QPointF(math.cos(i * math.pi / 6), math.sin(i * math.pi / 6)) * reach * widget.k)
+        p.end()
+        widget.halo = key, made
+    p = QPainter(widget)
+    p.drawPixmap(0, 0, widget.halo[1])
+    p.end()
+
+
+def clearing(s: Skin) -> float:
+    """How much help text needs because the background is see-through: 0 to 1."""
+    return max(0.0, min(1.0, (0.96 - s.opacity) / 0.25))
+
+
+class Words(QLabel):
+    """A text that stays readable when the background is almost gone."""
+
+    def __init__(self, **options):
+        super().__init__(wordWrap=True, textFormat=Qt.TextFormat.PlainText, **options)
+        self.skin, self.k, self.solid = None, 1.0, lambda: False
+
+    def paintEvent(self, event):
+        def draw(p, by):
+            if p:
+                p.drawText(QRectF(self.contentsRect()).translated(by),
+                           int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignVCenter), self.text())
+        if self.skin:
+            draw_halo(self, draw)
+        super().paintEvent(event)
+
+
+class Entry(QLineEdit):
+    """The typing field, with the same help."""
+    skin, k, solid = None, 1.0, staticmethod(lambda: False)
+
+    def paintEvent(self, event):
+        text, caret = self.text() or self.placeholderText(), QRectF(self.cursorRect())
+        start = caret.center().x() - self.fontMetrics().horizontalAdvance(self.text()[:self.cursorPosition()])
+
+        def draw(p, by):
+            if p:
+                line = QRectF(start, 0, 100000, self.height()).translated(by)
+                p.drawText(line, int(Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextSingleLine), text)
+            return round(start), text
+        if self.skin:
+            draw_halo(self, draw)
+        super().paintEvent(event)
+
+
 class Mark(QAbstractButton):
-    """The arrowhead in the bar, which is also the microphone button. Grey when off, sending out rings when listening."""
+    """Our pointer in the bar, which is also the microphone button. Grey when off, sending out rings when listening."""
     SIDE = 36
     MODES = {"off": "Turn the microphone on"}
 
@@ -110,14 +197,15 @@ class Mark(QAbstractButton):
                 ring.setAlphaF((1 - t) * .95)
                 p.setPen(QPen(ring, 2.2 * self.k))
                 p.drawEllipse(QPointF(mid, mid), mid * (.6 + .34 * t), mid * (.6 + .34 * t))
-        size = .46 * self.k
+        size = (.62 if s.pointer_shape == "circle" else .56 if not pointer_art.middle(s.pointer_shape) else .46) * self.k
         if self.art is None:
             colors = (s.quiet, s.quiet) if self.mode == "off" else (s.accent, s.glow)
-            self.art = pointer_art.picture(*colors, size, self.devicePixelRatioF(), edge=False)
+            self.art = pointer_art.picture(*colors, size, self.devicePixelRatioF(), s.pointer_shape, s.pointer_texture,
+                                           s.pointer_relief, halo=False)
         if self.moving and self.mode == "loading":
             p.setOpacity(.55 + .45 * math.sin(now * 5))
         sway = math.sin(now * 6) * 1.4 * self.k if self.moving and self.mode == "working" else 0
-        start = mid - (pointer_art.TIP + 14.5) * size + sway  # 14.5: from the tip to the middle of the arrowhead
+        start = mid - (pointer_art.TIP + pointer_art.middle(s.pointer_shape)) * size + sway
         p.drawPixmap(QPointF(start, start), self.art)
 
 
@@ -145,17 +233,19 @@ class Glyph(QAbstractButton):
             p.setPen(QPen(QColor(s.accent), 2 * k) if self.hasFocus() else Qt.PenStyle.NoPen)
             p.setBrush(QColor(s.raised))
             p.drawRoundedRect(QRectF(self.rect()).adjusted(k, k, -k, -k), 9 * k * s.corners, 9 * k * s.corners)
-        p.setPen(QPen(QColor(s.ink if over else s.quiet), 1.8 * k, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
-                      Qt.PenJoinStyle.RoundJoin))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.translate(mid, mid)
         p.scale(k, k)
-        if self.sign == "cross":
-            p.drawLine(QPointF(-4.5, -4.5), QPointF(4.5, 4.5))
-            p.drawLine(QPointF(-4.5, 4.5), QPointF(4.5, -4.5))
-        else:
-            for side in (-1, 1):
-                p.drawPolyline([QPointF(side * 2.5, -4), QPointF(side * 6.5, 0), QPointF(side * 2.5, 4)])
+        behind = QColor(s.paper)
+        behind.setAlphaF(clearing(s))
+        for color, thick in ((behind, 5.5), (QColor(s.ink if over or clearing(s) else s.quiet), 1.8)):
+            p.setPen(QPen(color, thick, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            if self.sign == "cross":
+                p.drawLine(QPointF(-4.5, -4.5), QPointF(4.5, 4.5))
+                p.drawLine(QPointF(-4.5, 4.5), QPointF(4.5, -4.5))
+            else:
+                for side in (-1, 1):
+                    p.drawPolyline([QPointF(side * 2.5, -4), QPointF(side * 6.5, 0), QPointF(side * 2.5, 4)])
 
 
 class Bridge(QObject):
@@ -180,7 +270,8 @@ class Bar(QWidget):
     EDGE = 14        # between the bar and the edge of the screen. The shadow is drawn in this space.
     SMALLEST = 0.6   # how far the bar may shrink by itself so that all of it stays on screen
     CHANGE_MS = 180  # how long a change of look takes
-    submitted, stopped, answered = Signal(str), Signal(), Signal(bool)
+    ASIDE_MS = 4000  # after making room for the work, it goes back once nothing has needed the place for this long
+    submitted, stopped, answered, moved = Signal(str), Signal(), Signal(bool), Signal(int, int)
     mic_clicked, sign_in_clicked, quit_clicked, expand_clicked = Signal(), Signal(), Signal(), Signal()
 
     def __init__(self):
@@ -190,16 +281,16 @@ class Bar(QWidget):
         # A Mac otherwise hides tool windows as soon as another app is in front.
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setWindowTitle(NAME)
-        self.working, self.mic, self.aside, self.box = False, "off", False, None
+        self.working, self.mic, self.aside, self.box = False, "off", None, None  # aside: where it made room to
         self.typing = False  # whether the keyboard is with us; read by other threads
-        self.look, self.dark = Look(), False
-        self.skin = self._from = self._to = skin(self.look, self.dark)
-        self.k, self._dressed = 1.0, None
+        self.look = Look()
+        self.skin = self._from = self._to = skin(self.look, False)
+        self.k, self._dressed, self._grip = 1.0, None, None  # _grip: where the person holds it while dragging
         self._word, self._word_end = None, ""  # which of the look's own words the message line shows
 
         self.mark = Mark()
         self.mark.clicked.connect(self.mic_clicked)
-        self.entry = QLineEdit()
+        self.entry = Entry()
         self.entry.returnPressed.connect(self._submit)
         self.stop = QPushButton("Stop", objectName="stop")
         self.stop.clicked.connect(self.stopped)
@@ -214,11 +305,8 @@ class Bar(QWidget):
         self.rows = QVBoxLayout(self)
         self.rows.addLayout(self.top)
 
-        self.said = QLabel(objectName="said", wordWrap=True)
-        self.message = QLabel(wordWrap=True)
-        self.question = QLabel(objectName="ask", wordWrap=True)
+        self.said, self.message, self.question = Words(objectName="said"), Words(), Words(objectName="ask")
         for label in (self.said, self.message, self.question):
-            label.setTextFormat(Qt.TextFormat.PlainText)
             self.rows.addWidget(label)
             label.hide()
         self.approve = QPushButton("Approve", objectName="approve")
@@ -235,27 +323,33 @@ class Bar(QWidget):
         self.rows.addWidget(self.sign_in)
         for w in (self.stop, self.approve, self.decline, self.sign_in):
             w.hide()
+        self.setCursor(Qt.CursorShape.OpenHandCursor)  # it can be dragged by every place that is not a button or the field
+        for w in (self.stop, self.approve, self.decline, self.sign_in, self.expand, self.close_button):
+            w.setCursor(Qt.CursorShape.ArrowCursor)
+        for w in (self.entry, self.said, self.message, self.question):
+            w.solid = lambda: bool(self.question.text())
+        self.back = QTimer(self, interval=self.ASIDE_MS, singleShot=True, timeout=self._go_back)
 
         self.light = QTimer(self, interval=33, timeout=self.update)  # the light that runs around the bar
         self.change = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=self.CHANGE_MS)
         self.change.valueChanged.connect(self._part_way)
         self._waiting = QTimer(self, interval=0, singleShot=True, timeout=self._arrange)
-        self.set_look(self.look, self.dark)
+        self.set_look(self.look, self.skin)
         self.entry.setFocus()
 
     # The look
-    def set_look(self, look: Look, dark: bool):
+    def set_look(self, look: Look, to: Skin):
         """Changes to another look at once, in one short movement."""
-        if look.place != self.look.place:
-            self.aside = False
-        self.look, self.dark = look, dark
+        if (look.place, look.spot) != (self.look.place, self.look.spot):
+            self.aside = None
+        self.look = look
         self.entry.setPlaceholderText(look.word("hint"))
         self.entry.setAccessibleName(look.word("hint"))
         if self._word:
             self.message.setText(look.word(self._word) + self._word_end)
         self.entry.setVisible(not look.compact)
         self.expand.setVisible(look.compact)
-        self._from, self._to = self.skin, skin(look, dark)
+        self._from, self._to = self.skin, to
         self.change.stop()
         if look.motion and self.isVisible() and self._from != self._to:
             self.change.start()
@@ -281,6 +375,8 @@ class Bar(QWidget):
         for label in (self.said, self.message, self.question):
             label.setContentsMargins(round(6 * k), 0, round(6 * k), round(3 * k))
         self.mark.wear(s, k, self.look.motion)
+        for w in (self.entry, self.said, self.message, self.question):
+            w.skin, w.k = s, k
         self.expand.wear(s, k)
         self.close_button.wear(s, k)
         self.update()
@@ -288,7 +384,7 @@ class Bar(QWidget):
     def _arrange(self):
         """Fits the window to what it shows. If that is too much for the screen, a question comes before the other
         texts, and then everything gets smaller and the bar wider, so that no button is ever out of reach."""
-        area, k, wide = QApplication.primaryScreen().availableGeometry(), self.skin.scale, self.skin.width
+        area, k, wide = self.screen_now().availableGeometry(), self.skin.scale, self.skin.width
         asking = bool(self.question.text())
         if self.look.compact:
             wide = min(wide, 340 if asking else 270)
@@ -321,7 +417,7 @@ class Bar(QWidget):
         corner = 3 + 24 * k * s.corners
         p.setPen(Qt.PenStyle.NoPen)
         for i in range(1, 11):  # a soft shadow, a little lower
-            p.setBrush(QColor(12, 8, 24, 7))
+            p.setBrush(QColor(12, 8, 24, round(1 + 6 * s.opacity)))
             p.drawRoundedRect(card.adjusted(-i, 2 - i, i, 3 + i).intersected(QRectF(self.rect())), corner + i, corner + i)
         # Solid while a question is open, so that nothing behind it makes it harder to read.
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
@@ -355,23 +451,66 @@ class Bar(QWidget):
         self.update()
 
     # Where it is
-    def place(self):
-        area = QApplication.primaryScreen().availableGeometry()
-        down, across = self.look.place.split()
-        if self.aside:  # out of the way of the work: the other side, or up or down from the center
-            if across == "center":
-                down = "bottom" if down == "top" else "top"
-            else:
-                across = "left" if across == "right" else "right"
+    def screen_now(self):
+        """The screen it belongs on: where the person dragged it to, or the main one."""
+        screens = QApplication.screens()
+        if not (self.look.spot and screens):
+            return QApplication.primaryScreen()
+        x, y = map(int, self.look.spot.split(","))
+        at = QPoint(x + self.width() // 2 - self.EDGE, y + 20)
+
+        def far(screen):
+            g = screen.geometry()
+            return math.hypot(max(g.left() - at.x(), 0, at.x() - g.right()), max(g.top() - at.y(), 0, at.y() - g.bottom()))
+        return min(screens, key=far)  # the nearest one, if that screen is gone
+
+    def _spot(self) -> QPoint:
+        area = self.screen_now().availableGeometry()
         free_x, free_y = area.width() - self.width(), area.height() - self.height()
-        self.move(area.left() + max(0, {"left": 0, "center": free_x // 2, "right": free_x}[across]),
-                  area.top() + max(0, {"top": 0, "middle": free_y // 2, "bottom": free_y}[down]))
+        down, across = self.look.place.split()
+        x = area.left() + {"left": 0, "center": free_x // 2, "right": free_x}[across]
+        y = area.top() + {"top": 0, "middle": free_y // 2, "bottom": free_y}[down]
+        if self.aside:
+            x, y = area.left() + round(free_x * self.aside[0]), area.top() + round(free_y * self.aside[1])
+        elif self.look.spot:
+            x, y = (int(v) - self.EDGE for v in self.look.spot.split(","))
+        # Always all of it on the screen, so that Stop can be reached. The dragged place itself is kept.
+        return QPoint(max(area.left(), min(x, area.left() + free_x)), max(area.top(), min(y, area.top() + free_y)))
+
+    def place(self):
+        if self._grip is None:
+            self.move(self._spot())
+
+    def _go_back(self):
+        if self.working:
+            self.back.start()
+        elif self.aside:
+            self.aside = None
+            self.place()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._grip = event.globalPosition().toPoint() - self.pos()
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+
+    def mouseMoveEvent(self, event):
+        if self._grip is not None:
+            self.move(event.globalPosition().toPoint() - self._grip)
+
+    def mouseReleaseEvent(self, event):
+        if self._grip is None:
+            return
+        self._grip, start = None, self._spot()
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        if (self.pos() - start).manhattanLength() > 3:
+            self.aside = None
+            self.moved.emit(self.x() + self.EDGE, self.y() + self.EDGE)
+        self.place()
 
     def _remember_place(self):
         # Other threads read this, and they must not ask Qt directly. The shadow does not count.
-        g, r, e = self.frameGeometry(), ratio(), self.EDGE
-        self.box = tuple(round(v * r) for v in (g.x() + e, g.y() + e, g.width() - 2 * e, g.height() - 2 * e)) \
-            if self.isVisible() else None
+        g, e = self.frameGeometry(), self.EDGE
+        self.box = pixels(QRect(g.x() + e, g.y() + e, g.width() - 2 * e, g.height() - 2 * e)) if self.isVisible() else None
 
     def changeEvent(self, event):
         if event.type() == QEvent.Type.ActivationChange:
@@ -393,10 +532,19 @@ class Bar(QWidget):
         return box[0] <= x <= box[0] + box[2] and box[1] <= y <= box[1] + box[3]
 
     def move_aside(self, x: int, y: int):
-        """Switch sides when the work needs to click where the bar sits."""
-        if self.covers(x, y):
-            self.aside = not self.aside
+        """Make room when the work needs to click where the bar sits, and go back a little later."""
+        if not self.covers(x, y):
+            return
+        area = self.screen_now().availableGeometry()
+        free_x, free_y = max(1, area.width() - self.width()), max(1, area.height() - self.height())
+        now_x, now_y = (self.x() - area.left()) / free_x, (self.y() - area.top()) / free_y
+        for spot in ((1 - now_x, now_y), (now_x, 1 - now_y), (0, 0), (1, 0), (0, 1), (1, 1)):
+            self.aside = spot
             self.place()
+            self._remember_place()
+            if not self.covers(x, y):
+                break
+        self.back.start()
 
     # What it shows
     def _submit(self):
@@ -469,7 +617,8 @@ class Bar(QWidget):
 
 class Cursor(QWidget):
     """Our own pointer. It is only a picture: clicks pass through it, and the watcher does not see it."""
-    STAY_MS = 2500      # how long it stays after the last move once the work is done
+    STAY_MS = 2500  # how long it stays after the last move once the work is done
+    SHOW_MS = 4000  # and after its look was changed
 
     def __init__(self):
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -478,13 +627,34 @@ class Cursor(QWidget):
         for attribute in (Qt.WidgetAttribute.WA_TranslucentBackground, Qt.WidgetAttribute.WA_ShowWithoutActivating,
                           Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow):
             self.setAttribute(attribute)
-        self.wear(skin(Look(), False))
+        self.skin = self._from = self._to = skin(Look(), False)
+        self.change = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=Bar.CHANGE_MS)
+        self.change.valueChanged.connect(lambda part: self._put_on(between(self._from, self._to, part)))
+        self._put_on(self.skin)
         self.points, self.began, self.tapped, self.kept, self.ready = [], 0.0, -9.0, False, False
         self.timer = QTimer(self, interval=8, timeout=self._tick, timerType=Qt.TimerType.PreciseTimer)
         self.rest = QTimer(self, interval=self.STAY_MS, singleShot=True, timeout=self.hide)
 
-    def wear(self, s: Skin):
-        """Takes on a skin, even in the middle of a move, with the tip staying where it is."""
+    def wear(self, s: Skin, motion: bool = True):
+        """Changes to another skin, even in the middle of a move, with the spot it clicks staying where it is."""
+        self._from, self._to = self.skin, s
+        self.change.stop()
+        if motion and self.isVisible() and self._from != s:
+            self.change.start()
+        else:
+            self._put_on(s)
+
+    def present(self, x: float, y: float, click: bool, motion: bool = True):
+        """Shows itself near x,y for a moment, so that a change can be seen while it has nothing to do."""
+        if self.kept or self.points:
+            return  # at work, and seen anyway
+        if not self.isVisible():
+            self.glide(path((x - 90, y + 40), (x, y)) if motion else [(x, y)])
+        self.rest.start(self.SHOW_MS)
+        if click:
+            QTimer.singleShot(450, self.tap)
+
+    def _put_on(self, s: Skin):
         at = (self.x() + self.tip, self.y() + self.tip) if self.isVisible() else None
         self.skin, self.art = s, None
         self.tip = round(pointer_art.TIP * s.pointer_scale)
@@ -519,11 +689,11 @@ class Cursor(QWidget):
         self._rest()
 
     def _rest(self):
-        self.rest.stop() if self.kept else self.rest.start()
+        self.rest.stop() if self.kept else self.rest.start(self.STAY_MS)
 
     def _put(self, point):
-        r = ratio()
-        self.move(round(point[0] / r) - self.tip, round(point[1] / r) - self.tip)
+        at = from_pixels(*point)
+        self.move(round(at.x()) - self.tip, round(at.y()) - self.tip)
 
     def _tick(self):
         now = time.perf_counter()
@@ -541,7 +711,8 @@ class Cursor(QWidget):
     def paintEvent(self, _):
         s, screen = self.skin, self.devicePixelRatioF()
         if self.art is None or self.art.devicePixelRatio() != screen:
-            self.art = pointer_art.picture(s.pointer, s.pointer_glow, s.pointer_scale, screen)
+            self.art = pointer_art.picture(s.pointer, s.pointer_glow, s.pointer_scale, screen, s.pointer_shape,
+                                           s.pointer_texture, s.pointer_relief, s.pointer_edge)
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         p.translate(self.tip, self.tip)
@@ -549,7 +720,7 @@ class Cursor(QWidget):
         if since < 1:
             p.save()
             p.scale(s.pointer_scale, s.pointer_scale)
-            pointer_art.ripple(p, s.pointer, s.pointer_glow, since)
+            pointer_art.click(p, s.pointer_click, s.pointer, s.pointer_glow, since)
             p.restore()
             press = 1 - 0.14 * math.sin(math.pi * min(1, since / 0.6))  # dips and springs back
             p.scale(press, press)

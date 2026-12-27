@@ -1,6 +1,7 @@
 """Cky's own pointer: how it moves, and that the person's pointer is left alone."""
 import math
 import random
+import sys
 import threading
 import time
 
@@ -157,3 +158,21 @@ def test_real_steps():
     assert parse_step("real drag 1 -> 2")["real"] and parse_step("click real estate") == {"do": "click", "target": "real estate"}
     with pytest.raises(ValueError):
         parse_step("real type x")
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="this pointer is only for Linux")
+def test_on_linux_our_pointer_is_a_picture_and_the_system_pointer_goes_back():
+    hands = Hands(own_pointer=True)
+    glides, taps, did = [], [], []
+    hands.on_glide, hands.on_tap = glides.append, lambda: taps.append(1)
+    hands.mouse.position = (40, 50)
+    hands._click = lambda x, y, *a: (did.append(("click", x, y)), hands._jump(x, y))
+    hands._scroll = lambda dx, dy, amount, at: (did.append(("scroll", *at)), hands._jump(*at))
+    hands.click(300, 200)
+    hands.scroll("down", 2, (310, 220))  # goes to the system pointer at once, though the screen just changed
+    assert did == [("click", 300, 200), ("scroll", 310, 220)] and len(glides) == 2 and taps == [1]
+    time.sleep(0.05)
+    assert tuple(hands.mouse.position) == (40, 50)
+    x, y = hands.pointer.middle()
+    assert x >= 0 and y >= 0
+    assert Hands().pointer is None, "off unless it is asked for"

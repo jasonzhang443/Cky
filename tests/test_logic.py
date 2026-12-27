@@ -453,3 +453,62 @@ def test_a_taught_phrase_runs_like_the_words_it_stands_for(s, tmp_path):
     s.submit("when I say trip, find me a flight to Tokyo")
     s.submit("trip")
     assert "find me a flight to Tokyo" in s.brain.asked[-1]
+
+
+@pytest.fixture
+def did(s, tmp_path):
+    from cky.taught import Taught
+    s.taught, s.ran = Taught(tmp_path / "taught.json"), []
+    s.runner.run = lambda steps, **k: s.ran.append(steps)
+
+    def say(text):
+        s.ran.clear()
+        s.submit(text)
+        time.sleep(0.05)
+        return s.ran[0] if s.ran else None
+    s.say = say
+    return s
+
+
+def test_undo_that_takes_back_what_was_done(did):
+    undo = commands.SHORTCUTS["undo"]
+    did.say("scroll down")
+    assert did.say("Cky, undo that") == [{"do": "scroll", "direction": "up", "amount": 6}]
+    assert did.say("undo that") == [{"do": "key", "keys": undo}]  # nothing of ours left: the app's own undo
+    did.say("type hello")
+    assert did.say("take that back") == [{"do": "key", "keys": undo, "times": 1}]
+    did.say("scroll down")
+    assert did.say("undo") == [{"do": "key", "keys": undo}]  # the plain word is always the app's own undo
+    assert not did.brain.asked
+
+
+def test_undo_that_never_presses_undo_for_what_undo_cannot_reach(did):
+    did.say("open Chrome")
+    assert did.say("undo that") is None and "Undo the last thing" in did.brain.asked[-1] and "open Chrome" in did.brain.asked[-1]
+    did.say("copy that")
+    assert did.say("undo that") is None and len(did.brain.asked) == 2
+
+
+def test_undo_that_after_claude_worked_goes_to_claude(did):
+    did.submit("book the usual table")
+    did.busy(True)
+    did.runner.by_model += 1
+    did.busy(False)
+    assert did.say("undo that") is None and "Undo the last thing" in did.brain.asked[-1]
+    did.busy(True)  # this time it only answers
+    did.busy(False)
+    assert did.say("undo that") == [{"do": "key", "keys": commands.SHORTCUTS["undo"]}]
+
+
+def test_undo_that_after_teaching(did):
+    did.say("remember that my manager is Priya")
+    did.say("forget everything I taught you")
+    assert did.say("undo that") is None and did.taught.notes == ["my manager is Priya"]
+    did.say("what have you learned")
+    assert did.say("undo that") is not None and did.taught.notes == ["my manager is Priya"]
+
+
+def test_undo_that_is_only_for_what_just_happened(did):
+    did.say("scroll down")
+    did._back_at -= did.BACK_S + 1
+    assert did.say("undo that")[0]["do"] == "key"

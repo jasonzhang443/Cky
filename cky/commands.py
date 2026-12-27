@@ -79,6 +79,22 @@ SPOKEN_KEYS = {"command": "cmd", "option": "alt", "control": "ctrl", "windows": 
                "return": "enter", "space bar": "space", "spacebar": "space"}
 # "type up a summary" asks for writing, not for those exact letters.
 COMPOSING = re.compile(r"^(?:a|an|the|up|out|in|my|your|some|something|it|this|that|about)\b", re.I)
+BACK = {"undo that", "undo it", "undo this", "take that back", "take it back", "undo what you did", "undo what you just did",
+        "undo the last thing you did", "undo your last step", "reverse that", "put it back", "put that back"}
+_EDITS = {"ctrl+v", "ctrl+x", "ctrl+b", "ctrl+i", "ctrl+u", "backspace", "delete", "ctrl+backspace", "ctrl+z"}
+_OTHER_WAY = {"up": "down", "down": "up", "left": "right", "right": "left"}
+
+
+def backwards(steps: list[dict]) -> list[dict] | None:
+    """The steps that take these back, or None if keys alone can't be trusted to do it."""
+    if all(s["do"] == "scroll" for s in steps):
+        return [{**s, "direction": _OTHER_WAY[s["direction"]]} for s in reversed(steps)]
+    edit = lambda s: s["do"] == "type" or s["do"] == "key" and s["keys"].replace("cmd+", "ctrl+").replace("alt+", "ctrl+") in _EDITS
+    if all(map(edit, steps)):  # one undo for each, since most apps take back typing in one go
+        return [{"do": "key", "keys": SHORTCUTS["undo"], "times": len(steps)}]
+    return None
+
+
 AGAIN = {"again", "do it again", "do that again", "one more time", "once more"}
 STOP = {"stop", "stop it", "stop stop", "stop now", "cancel", "cancel that", "wait stop", "halt", "never mind"}
 APPROVE = {"approve", "approve it", "yes approve", "yes approve it", "i approve"}

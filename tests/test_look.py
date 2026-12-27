@@ -34,12 +34,34 @@ L = Look()
     ("change your text color to white", {"text": "#ffffff"}),
     ("make your pointer blue", {"pointer": COLORS["blue"]}),
     ("make your cursor bigger", {"pointer_scale": 1.2}),
+    ("make the cursor bigger", {"pointer_scale": 1.2}),
+    ("make your cursor an arrow", {"pointer_shape": "arrow"}),
+    ("make the cursor a flat dot", {"pointer_shape": "circle", "pointer_texture": "smooth"}),
+    ("change your cursor's shape to a heart", {"pointer_shape": "heart"}),
+    ("change the shape of your pointer to a ring", {"pointer_shape": "ring"}),
+    ("turn your cursor into a star", {"pointer_shape": "star"}),
+    ("Cky, make your mouse a diamond", {"pointer_shape": "diamond"}),
+    ("use a drop as your cursor", {"pointer_shape": "drop"}),
+    ("make your cursor orange and purple", {"pointer": COLORS["orange"], "pointer_highlight": COLORS["purple"]}),
+    ("make your cursor a big blue star with pink highlights", {"pointer": COLORS["blue"], "pointer_highlight": COLORS["pink"], "pointer_shape": "star", "pointer_scale": 1.2}),
+    ("give your cursor stripes", {"pointer_texture": "stripes"}),
+    ("make your cursor more textured", {"pointer_texture": "feather"}),
+    ("make the cursor's outline white", {"pointer_edge": "#ffffff"}),
+    ("change your click effect to sparks", {"pointer_click": "burst"}),
+    ("turn off your click effect", {"pointer_click": "none"}),
+    ("make your cursor bigger and make yourself smaller", {"pointer_scale": 1.2, "scale": .833}),
+    ("make yourself ten times more see-through", {"opacity": .1}),
+    ("make yourself completely transparent", {"opacity": .07}),
+    ("make yourself 90% transparent", {"opacity": .1}),
+    ("set your opacity to 20%", {"opacity": .2}),
+    ("set your transparency to 80 percent", {"opacity": .2}),
+    ("make your background more transparent", {"opacity": .6}),
     ("change your background to navy blue", {"background": COLORS["navy"]}),
     ("make your highlights green", {"highlight": COLORS["green"]}),
     ("make yourself teal", {"accent": COLORS["teal"]}),
     ("change your color to #12ab9f", {"accent": "#12ab9f"}),
     ("Cky, dark mode", {"theme": "dark"}),
-    ("make yourself see-through", {"opacity": .8}),
+    ("make yourself see-through", {"opacity": .5}),
     ("make yourself wider", {"width": 516.0}),
     ("make your corners square", {"corners": .1}),
     ("make yourself compact", {"compact": True}),
@@ -62,6 +84,10 @@ def test_plain_requests_change_the_look(said, change):
     "turn on dark mode", "change the color to red", "change ready to done", "say hello instead of hi",
     "open Chrome", "make me a sandwich", "change your text to hello and open Chrome", "make yourself useful",
     "make yourself bigger and open Chrome", "write an email to sky", "go to the top", "scroll down", "undo that",
+    "make my mouse a star", "change my cursor to blue", "move the cursor to the top left", "put the cursor at the end of the line",
+    "click on the star", "draw a star", "give me a star", "when I say star, make your cursor a star", "add dots to the slide",
+    "make the arrow bigger", "make the cursor bigger and open Chrome", "remove the outline", "make the logo transparent",
+    "set the opacity to 20%", "change the cursor", "always make your cursor blue",
     "change your password to hello", "make your bed", "change it back", "set the volume to 50%",
 ])
 def test_anything_else_is_left_alone(said):
@@ -78,6 +104,28 @@ def test_after_one_change_the_next_can_be_short():
         assert parse(said, L, recent=True) is None, said
 
 
+def test_it_means_the_part_changed_last(tmp_path):
+    a = Looks(tmp_path / "look.json")
+    a.said("make your cursor blue")
+    for said, name, value in (("bigger", "pointer_scale", 1.2), ("make it a heart", "pointer_shape", "heart"), ("with stripes", "pointer_texture", "stripes"),
+                              ("make the outline black", "pointer_edge", COLORS["black"]), ("make yourself bigger", "scale", 1.2), ("bigger", "scale", 1.44)):
+        assert a.said(said, True) and getattr(a.now, name) == value, said
+    assert a.now.pointer_scale == 1.2
+    assert a.said("open star", True) is None and a.said("find a heart", True) is None
+    a.said("reset your cursor")
+    assert a.now == restyled(L, {"scale": 1.44})
+
+
+def test_a_dragged_place_is_kept_until_another_is_asked_for(tmp_path):
+    a = Looks(tmp_path / "look.json")
+    a.moved(-1200, 90)
+    assert Looks(a.path).now.spot == "-1200,90"
+    a.said("make yourself bigger")
+    a.said("undo that", True)
+    assert a.now.spot == "-1200,90"
+    assert a.said("move yourself to the top right") == "Moved to the top right." and a.now == L
+
+
 def test_every_look_stays_readable():
     shades = ["", *COLORS.values()]
     for paper, ink, accent, dark in itertools.product(shades, shades[::3], shades[1::2], (True, False)):
@@ -89,7 +137,7 @@ def test_every_look_stays_readable():
 
 def test_limits_and_wrong_values():
     huge = restyled(L, {"scale": 99, "opacity": 0, "pointer_scale": "x100", "width": -5})
-    assert (huge.scale, huge.opacity, huge.pointer_scale, huge.width) == (2.0, .75, 2.5, 320)
+    assert (huge.scale, huge.opacity, huge.pointer_scale, huge.width) == (2.0, .07, 2.5, 320)
     for bad in ({"scale": "big"}, {"scale": float("nan")}, {"accent": "blurple"}, {"words": {"stop": "Go"}}, {"words": {"approve": "No"}},
                 {"words": {"hint": "x" * 61}}, {"stop": "Go"}, {"place": "Paris"}, {"font": "No Such Font"}, {"compact": 1}):
         with pytest.raises(ValueError):

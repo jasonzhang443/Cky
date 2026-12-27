@@ -45,7 +45,7 @@ def compress(raw: Path, out: Path) -> None:
         table = (b"mish" + struct.pack(">IQQQII", 1, 0, sectors, 0, CHUNK + 8, 0) + bytes(24)
                  + _checksum(crc_raw) + struct.pack(">I", len(runs)) + b"".join(runs))
         plist = plistlib.dumps({"resource-fork": {"blkx": [
-            {"Attributes": "0x0050", "CFName": "whole disk", "Data": table, "ID": "0", "Name": "whole disk"}], "plst": []}})
+            {"Attributes": "0x0050", "CFName": "whole disk", "Data": table, "ID": "-1", "Name": "whole disk"}], "plst": []}})
         dst.write(plist)
         # The master checksum covers the checksums of the tables, of which there is one.
         master = zlib.crc32(struct.pack(">I", crc_raw))
@@ -55,10 +55,51 @@ def compress(raw: Path, out: Path) -> None:
         dst.write(koly)
 
 
+def clear_unknown_types(raw: Path) -> int:
+    """xorriso marks every file with the type "????". macOS shows that as extra Finder information, which a signed app
+    may not have. This walks the catalog of the Mac (HFS+) side of the disk and clears it. Links have a type of their
+    own, which stays."""
+    with raw.open("r+b") as f:
+        def read(at, form):
+            f.seek(at)
+            return struct.unpack(form, f.read(struct.calcsize(form)))
+
+        parts = [read(SECTOR * i, ">2s6xI36x32s") for i in range(1, 8)]
+        base = next(SECTOR * start for mark, start, kind in parts if mark == b"PM" and kind.startswith(b"Apple_HFS\0"))
+        assert read(base + 1024, ">2s")[0] in (b"H+", b"HX"), "no HFS+ side on this disk"
+        block = read(base + 1024 + 40, ">I")[0]
+        size = read(base + 1024 + 272, ">Q")[0]
+        extents = read(base + 1024 + 272 + 16, ">16I")
+        catalog = bytearray()
+        for start, count in zip(extents[::2], extents[1::2]):
+            f.seek(base + start * block)
+            catalog += f.read(count * block)
+        assert len(catalog) >= size, "the catalog is in more than eight pieces"
+        node, cleared = struct.unpack_from(">H", catalog, 14 + 18)[0], 0
+        for at in range(0, size, node):
+            kind, _, records = struct.unpack_from(">bBH", catalog, at + 8)
+            if kind != -1:  # only leaves hold files
+                continue
+            for i in range(records):
+                key = at + struct.unpack_from(">H", catalog, at + node - 2 * (i + 1))[0]
+                record = key + 2 + struct.unpack_from(">H", catalog, key)[0]
+                if struct.unpack_from(">H", catalog, record)[0] == 2 and catalog[record + 48:record + 56] == b"????????":
+                    catalog[record + 48:record + 56] = bytes(8)
+                    cleared += 1
+        done = 0
+        for start, count in zip(extents[::2], extents[1::2]):
+            f.seek(base + start * block)
+            f.write(catalog[done:done + count * block])
+            done += count * block
+    return cleared
+
+
 def make(folder: Path, name: str, out: Path) -> None:
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         raw = Path(tmp) / "disk.raw"
         subprocess.run(["xorriso", "-as", "mkisofs", "-quiet", "-R", "-hfsplus", "-V", name, "-o", raw, folder], check=True)
         with raw.open("r+b") as f:
             f.truncate(-(-raw.stat().st_size // SECTOR) * SECTOR)
+        files = sum(1 for f in folder.rglob("*") if f.is_file() and not f.is_symlink())
+        assert clear_unknown_types(raw) == files, "not every file was found in the catalog"
         compress(raw, out)

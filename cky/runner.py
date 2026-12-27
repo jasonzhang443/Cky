@@ -29,6 +29,7 @@ class Runner:
                  on_step=lambda step: None):
         self.eye, self.hands, self.apps = eye, hands, apps
         self.before_click, self.on_step = before_click, on_step
+        self.by_model = 0  # how many times the model has acted
         self._approved_until = 0.0
         self._lock = threading.Lock()
 
@@ -55,6 +56,7 @@ class Runner:
         with self._lock:
             if asked is not None and asked != self.hands.stops:
                 raise Stopped
+            self.by_model += not from_user
             self.eye.before_act()
             try:
                 for i, step in enumerate(steps, 1):

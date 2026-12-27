@@ -75,12 +75,15 @@ class Hands:
         elif own_pointer and sys.platform == "win32":
             from .windows_pointer import Pointer
             self.pointer = Pointer()
+        elif own_pointer:
+            from .linux_pointer import Pointer
+            self.pointer = Pointer()
         self.at = None                       # where our own pointer is
         self.on_glide = lambda points: None  # draws it along these points, 120 a second
         self.on_tap = lambda: None           # shows a click
         self.on_borrow = lambda: None        # the person's pointer is about to be used for a moment
         self.changed_since = lambda moment: True  # whether the screen changed after a time.perf_counter() moment
-        self._deaf = set()                   # apps that took no scrolling from our own pointer
+        self._deaf = set(getattr(self.pointer, "deaf", ()))  # apps that took no scrolling from our own pointer
         self.stop = threading.Event()
         self.stops = 0  # how often work was stopped, so work asked for before a stop can never run after it
         self.recent = deque(maxlen=64)   # where we moved the pointer, and when

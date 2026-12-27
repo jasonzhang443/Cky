@@ -1,6 +1,7 @@
 """The real Claude Agent SDK and Claude Code program, talking to a stand-in for the Claude API."""
 import json
 import os
+import secrets
 import sys
 import threading
 import time
@@ -83,7 +84,7 @@ def rig():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Api)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     old = dict(os.environ)
-    os.environ.update(ANTHROPIC_BASE_URL=f"http://127.0.0.1:{server.server_port}", ANTHROPIC_API_KEY="sk-test",
+    os.environ.update(ANTHROPIC_BASE_URL=f"http://127.0.0.1:{server.server_port}", ANTHROPIC_API_KEY=secrets.token_hex(8),
                       NO_PROXY="127.0.0.1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
     eye, hands = make_eye(), Hands()
     eye.on.set()

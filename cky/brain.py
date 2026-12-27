@@ -17,6 +17,7 @@ from . import NAME
 from .config import data_dir
 from .hands import Stopped
 from .incoming import Incoming
+from .look import CLICKS, SHAPES, TEXTURES
 from .runner import NeedsApproval
 from .steps import HELP, parse_steps
 
@@ -63,7 +64,11 @@ RESTYLE_SCHEMA = {
         "scale": _SIZE | {"description": "whole bar, 0.75 to 2; 1 is standard"},
         "width": _SIZE | {"description": "320 to 760; 430 is standard"},
         "text_size": _SIZE | {"description": "0.85 to 1.6"}, "pointer_scale": _SIZE | {"description": "0.7 to 2.5"},
-        "opacity": _SIZE | {"description": "0.75 to 1"}, "corners": _SIZE | {"description": "0 square to 1 round"},
+        "pointer_shape": {"enum": list(SHAPES)}, "pointer_texture": {"enum": list(TEXTURES), "description": "smooth is flat"},
+        "pointer_relief": _SIZE | {"description": "strength of the texture, 0.3 to 1.8"}, "pointer_click": {"enum": list(CLICKS)},
+        "pointer_highlight": _COLOR, "pointer_edge": _COLOR | {"description": "its outline; empty for none"},
+        "opacity": _SIZE | {"description": "of the background only, 0.07 to 1"}, "corners": _SIZE | {"description": "0 square to 1 round"},
+        "spot": {"type": "string", "description": "where the user dragged the bar; empty sends it back to place"},
         "theme": {"enum": ["auto", "dark", "light"]}, "accent": _COLOR, "highlight": _COLOR, "pointer": _COLOR,
         "background": _COLOR, "text": _COLOR, "font": {"type": "string", "description": "a font name, serif, mono or rounded"},
         "place": {"type": "string", "description": "such as top right, bottom center, middle left"},
