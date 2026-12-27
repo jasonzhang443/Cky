@@ -12,7 +12,7 @@ Powered by Claude. Cky is an independent project. It is not made, endorsed or su
 
 ## See it work
 
-These are real recordings of the app, not sped up and with nothing cut out, only labeled and made smaller. The one at the top also shows just the upper part of the screen. A synthetic voice speaks each command, and Cky hears it, reads the screen and acts by itself. Click a title for the video with sound.
+These are real recordings of version 0.4.0, not sped up and with nothing cut out, only labeled and made smaller. The one at the top also shows just the upper part of the screen. A synthetic voice speaks each command, and Cky hears it, reads the screen and acts by itself. Click a title for the video with sound.
 
 **[Search a page and press a button](docs/media/browser.mp4)**
 
@@ -99,6 +99,8 @@ Cky's pointer is a flat orange dot with a purple edge. Ask for another one and i
 | Click effect | "Change your click effect to sparks" |
 | Back to the dot | "Make your cursor normal" |
 
+Prefer clicking? Say "open your settings" and choose [Pointer](#settings).
+
 "**Your** cursor" is Cky's. "**My** cursor" is yours, and Cky never changes how that looks.
 
 The bar changes the same way:
@@ -172,27 +174,34 @@ flowchart LR
 
 - It cannot understand photos, drawings, games or icons without a name.
 - It watches one display at a time, the one with the front window.
-- Speech is English only, and it does mishear. With synthetic voices, 5 of 20 short commands had a wrong word in one test.
+- Speech is made for English. You can choose one of 14 other languages in the settings, but that has not been tested with real speech, and there only "stop" is understood without Claude.
+- It does mishear. With synthetic voices, 5 of 20 short commands had a wrong word in one test.
 - An AI that works your computer can make mistakes, and text on a web page can try to mislead it. Watch what it does, and don't leave it alone with anything important.
 
 ## What has been tested
 
 | | Tested | Not tested |
 | --- | --- | --- |
-| **Mac** | On one M1 MacBook Air, an earlier version (0.1.19 with the first version of the pointer) passed its self-test for clicking, typing, scrolling and reading the screen, and did two short tasks with the live Claude model. Half of its clicks landed within 105 ms of the command. | Version 0.2.0 and later, including the dot pointer, the see-through bar, dragging the bar, and a fix for a freeze when the microphone is turned off. Whether your own pointer always stays free: two checks of that failed in the earlier version, and the fixes have not been tested on a Mac since. |
+| **Mac** | On one M1 MacBook Air, an earlier version (0.1.19 with the first version of the pointer) passed its self-test for clicking, typing, scrolling and reading the screen, and did two short tasks with the live Claude model. Half of its clicks landed within 105 ms of the command. | Version 0.2.0 and later, including the dot pointer, the see-through bar, dragging the bar, the settings window, and a fix for a freeze when the microphone is turned off. Whether your own pointer always stays free: two checks of that failed in the earlier version, and the fixes have not been tested on a Mac since. |
 | **Windows** | Parts of earlier versions, under Wine, which imitates Windows on Linux. | A real Windows PC. Cky's own pointer on Windows. |
-| **Linux** | The automatic tests of 0.4.0 pass on a virtual desktop. | Linux is not a supported system: apps can't be opened by name. |
+| **Linux** | The automatic tests pass on a virtual desktop. | Linux is not a supported system: apps can't be opened by name. |
 | **Claude** | The connection, against a stand-in for Claude, and the two live tasks above. The add-on on Linux, with the real Claude Code and a stand-in for Claude. | The API key route with a real key. The add-on with a real Claude account, on a Mac or on a Windows PC. |
 
 To test your own computer, double-click `Test Cky.bat`, or run `Test Cky.command` the way you start the app. It takes about a minute, works only in its own practice window, and saves `check-report.txt` with timings and nothing from your screen. Reports are welcome as [issues](../../issues).
 
 ## Settings
 
-Most things change by asking. For the rest, edit `settings.json` and restart. It is in `%APPDATA%\Cky` on Windows and `~/Library/Application Support/Cky` on a Mac.
+Click the gear on the bar, or say "open your settings". Changes count at once, except where it says "from the next start".
 
-- `model` picks the Claude model. `claude-haiku-5-5` may answer sooner and costs less.
-- `effort` trades speed for care: `low`, `medium` or `high`.
-- `speech_model` can be `tiny.en`, `base.en` or `small.en`.
+![The settings window on its Pointer page, with a preview of the dot, nine shapes, eight textures, size and colors](docs/media/settings.png)
+
+- **Look** and **Pointer**: everything you can also ask for by voice.
+- **Voice**: microphone, language, how exact the speech recognition is, how long a pause ends a phrase, and when listening starts and ends.
+- **Claude**: the model, how much it thinks, and your account. Of a saved key, only the last four letters are ever shown.
+- **Keys and start**: the keys that start listening and stop the work, opening Cky when you sign in to your computer, its own pointer, and how often it looks at the screen.
+- **Taught**: your phrases and what it remembers.
+
+Asking before it sends, buys or deletes something can't be turned off here, and there are always keys that stop it. The settings are kept in `settings.json`, `look.json` and `taught.json`, in `%APPDATA%\Cky` on Windows and `~/Library/Application Support/Cky` on a Mac.
 
 ## More
 
