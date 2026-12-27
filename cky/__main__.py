@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication
 
 from . import NAME, account
 from . import brain as brains
+from .addon import AddonBrain
 from .apps import Apps, keep_consoles_hidden
 from .config import Settings, Timings, data_dir, host_app
 from .eye import make_eye
@@ -61,7 +62,13 @@ def main() -> int:
         hands.changed_since = lambda moment: eye.last_change > moment
         # macOS often cannot name the front app when that is Chrome or built like it, so it is never asked.
         eye._tree.target = lambda: hands.pointer.app() if session.working else hands.pointer.front()
-    session.brain = brains.ClaudeCodeBrain(settings, runner, session, timings)
+    usual = brains.ClaudeCodeBrain(settings, runner, session, timings)
+
+    def addon_changed(on):
+        ui.status.emit("Your own Claude Code is connected. Ready." if on else "Your Claude Code has disconnected.")
+        threading.Thread(target=check_account, daemon=True).start()
+
+    session.brain = AddonBrain(usual, usual.prompt(), addon_changed)
 
     def dress(*_):
         look, dark, before = looks.now, app.styleHints().colorScheme() == Qt.ColorScheme.Dark, bar.look
@@ -119,7 +126,7 @@ def main() -> int:
             voice.set_on(True)
 
     def check_account():
-        ok = account.signed_in()
+        ok = bool(session.brain.connection) or account.signed_in()
         ui.account.emit(ok)
         return ok
 

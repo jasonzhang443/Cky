@@ -123,8 +123,12 @@ class ClaudeCodeBrain:
     def _submit(self, coro):
         asyncio.run_coroutine_threadsafe(coro, self.loop)
 
+    def prompt(self) -> str:
+        return PROMPT.format(name=NAME, system="Mac" if sys.platform == "darwin" else "Windows",
+                             pointer=OWN if self.runner.hands.pointer else "the real mouse pointer and keyboard")
+
     # Everything below runs on the brain's own loop.
-    def _tools(self):
+    def _tools(self, passing_on=True):
         def failure(text: str) -> dict:
             return {"content": [{"type": "text", "text": text}], "is_error": True}
 
@@ -214,7 +218,7 @@ class ClaudeCodeBrain:
                 return {"content": [{"type": "text", "text": "Approved. Do that one step now."}]}
             return failure("Not approved. Do not do it.")
 
-        def passing_on(handler):
+        def then_pass_on(handler):
             async def run(args):
                 out = await handler(args)
                 await self._pass_on_held()
@@ -222,8 +226,8 @@ class ClaudeCodeBrain:
             return run
 
         tools = [act, look, draw, restyle, ask_approval]
-        for t in tools:
-            t.handler = passing_on(t.handler)
+        for t in tools if passing_on else ():
+            t.handler = then_pass_on(t.handler)
         return tools
 
     async def _written(self, steps: list[str]) -> Incoming | None:
@@ -285,8 +289,7 @@ class ClaudeCodeBrain:
             work.mkdir(exist_ok=True)
             client = ClaudeSDKClient(ClaudeAgentOptions(
                 cli_path=cli_path(), cwd=work, model=self.settings.model, effort=self.settings.effort,
-                system_prompt=PROMPT.format(name=NAME, system="Mac" if sys.platform == "darwin" else "Windows",
-                                            pointer=OWN if self.runner.hands.pointer else "the real mouse pointer and keyboard"), tools=[], setting_sources=[], strict_mcp_config=True,
+                system_prompt=self.prompt(), tools=[], setting_sources=[], strict_mcp_config=True,
                 mcp_servers={"pc": create_sdk_mcp_server("pc", tools=self._tools())},
                 allowed_tools=[f"mcp__pc__{n}" for n in TOOL_NAMES],
                 include_partial_messages=True, max_buffer_size=8 * 1024 * 1024,

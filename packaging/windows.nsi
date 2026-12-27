@@ -72,6 +72,8 @@ Section
   WriteUninstaller "$INSTDIR\Uninstall ${NAME}.exe"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${NAME}.exe"
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${NAME}.exe"
+  ; For people who use their own Claude Code, see addon/README.md.
+  CreateShortcut "$SMPROGRAMS\${NAME} with Claude Code.lnk" "$INSTDIR\${NAME}.exe" "-m cky.addon --start"
   WriteRegStr HKCU "${UNINSTALL}" DisplayName "${NAME}"
   WriteRegStr HKCU "${UNINSTALL}" DisplayVersion "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL}" DisplayIcon "$INSTDIR\${NAME}.exe"
@@ -96,6 +98,7 @@ Section Uninstall
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$DESKTOP\${NAME}.lnk"
+  Delete "$SMPROGRAMS\${NAME} with Claude Code.lnk"
   DeleteRegKey HKCU "${UNINSTALL}"
   ; Settings and the saved API key stay in %APPDATA%\${NAME} unless the person agrees to delete them.
   MessageBox MB_YESNO|MB_ICONQUESTION "Also delete your ${NAME} settings and saved API key?" /SD IDNO IDNO keep

@@ -46,7 +46,7 @@ The first start installs [uv](https://docs.astral.sh/uv/) if you don't have it, 
 
 The simple commands work without this step. For everything else, press **Connect Claude** and paste your own [Anthropic API key](https://platform.claude.com/settings/keys). **Anthropic bills API use to you, per use.** Each request includes a text list of your screen, so long tasks cost more. The key is kept in the Mac's keychain, or encrypted for your account on Windows. Cky runs Claude Code, through Anthropic's Agent SDK, to talk to Claude. We have not tested this with a real key yet, so please report problems.
 
-A Claude Code add-on, for people who would rather use their own Claude plan, is being built. It is not available yet.
+**No API key?** If you already use Claude Code, an experimental add-on lets your own Claude Code do the thinking instead. It has not been tested with a real Claude account, or on a real Mac or Windows PC. [Set up the add-on](addon/README.md)
 
 Press **Ctrl + Alt + Space** (Control + Option + Space on a Mac) to start talking, and again to stop. You can also type in the bar.
 
@@ -92,7 +92,7 @@ Say its name, "yourself" or "your", so that it knows you mean the app and not so
 | **Mac** | On one M1 MacBook Air, an earlier version (0.1.19 with the first version of the pointer) passed its self-test for clicking, typing, scrolling and reading the screen, and did two short tasks with the live Claude model. Half of its clicks landed within 105 ms of the command. | Version 0.2.0 and later, including a fix for a freeze when the microphone is turned off, which has not been tried with a real microphone. Whether your own pointer always stays free: two checks of that failed in the earlier version, and the fixes have not been tested on a Mac since. |
 | **Windows** | Parts of earlier versions, under Wine, which imitates Windows on Linux. | A real Windows PC. Cky's own pointer on Windows. |
 | **Linux** | The automatic tests of 0.3.0 pass on a virtual desktop. | Linux is not a supported system: apps can't be opened by name. |
-| **Claude** | The connection, against a stand-in for Claude, and the two live tasks above. | The API key route with a real key. |
+| **Claude** | The connection, against a stand-in for Claude, and the two live tasks above. The add-on on Linux, with the real Claude Code and a stand-in for Claude. | The API key route with a real key. The add-on with a real Claude account, on a Mac or on a Windows PC. |
 
 To test your own computer, double-click `Test Cky.bat`, or run `Test Cky.command` the way you start the app. It takes about a minute, works only in its own practice window, and saves `check-report.txt` with timings and nothing from your screen. Reports are welcome as [issues](../../issues).
 

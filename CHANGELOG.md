@@ -2,6 +2,9 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## Next
+- An experimental [add-on for Claude Code](addon/README.md): your own Claude Code can do the thinking, so you don't need an API key. Tested on Linux with a stand-in for Claude, not yet with a real Claude account, on a Mac or on a Windows PC.
+
 ## 0.3.0
 - Teach Cky your own phrases: "when I say good morning, open Slack and open Chrome".
 - Tell it things to remember: "remember that my manager is Priya". "What have you learned?" lists them, and "forget ..." removes them.
