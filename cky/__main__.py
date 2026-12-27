@@ -11,13 +11,14 @@ from . import NAME, account
 from . import brain as brains
 from .addon import AddonBrain
 from .apps import Apps, keep_consoles_hidden
-from .config import Settings, Timings, data_dir, host_app
+from .config import Settings, Timings, data_dir, host_app, key_names
 from .eye import make_eye
 from .focus import Focus
 from .hands import Hands, Watcher
 from .look import Looks, skin
 from .runner import Runner
 from .session import Session
+from .settings_window import SettingsWindow
 from .taught import Taught
 from .ui import Bar, Bridge, Cursor, Overlay, pixels
 from .voice import Voice
@@ -37,22 +38,27 @@ def main() -> int:
     eye.fps = settings.watch_fps
     overlay.area = lambda: eye.area
     eye.on_error = ui.failed.emit
-    eye.ignore = lambda: [bar.box] if bar.box else []
+    eye.ignore = lambda: [box for box in (bar.box, window.box) if box]
 
     def before_click(x, y):
         if bar.covers(x, y):
             ui.aside.emit(x, y)
             time.sleep(0.08)
+        if window.covers(x, y):
+            ui.in_the_way.emit()
+            time.sleep(0.15)
 
     runner = Runner(eye, hands, apps, before_click)
 
     # Session talks to the interface only through these thread-safe signals.
     class Screenside:
         status, said, reply, failed = ui.status.emit, ui.said.emit, ui.reply.emit, ui.failed.emit
-        busy, draw, ask = ui.busy.emit, ui.draw.emit, ui.ask.emit
+        busy, draw, ask, settings = ui.busy.emit, ui.draw.emit, ui.ask.emit, ui.settings.emit
 
     looks = Looks(data_dir() / "look.json", ui.look.emit, QFontDatabase.families())
-    session, cursor = Session(runner, Screenside, timings, looks, Taught(data_dir() / "taught.json")), None
+    taught = Taught(data_dir() / "taught.json")
+    window = SettingsWindow(settings, looks, taught)
+    session, cursor = Session(runner, Screenside, timings, looks, taught), None
     if hands.pointer:
         cursor = Cursor()
         ui.glide.connect(cursor.glide)
@@ -81,6 +87,7 @@ def main() -> int:
         look, before = looks.now, worn
         worn = new = skin(look, app.styleHints().colorScheme() == Qt.ColorScheme.Dark)
         bar.set_look(look, new)
+        window.set_look(look, new)
         overlay.wear(new)
         if cursor:
             cursor.wear(new, look.motion)
@@ -106,6 +113,7 @@ def main() -> int:
     ui.ask.connect(bar.show_question)
     ui.aside.connect(bar.move_aside)
     ui.account.connect(bar.set_account)
+    ui.account.connect(lambda ok: window.set_account(ok, bool(session.brain.connection)))
 
     def toggle_mic():
         voice.set_on(not voice.on.is_set())
@@ -124,6 +132,8 @@ def main() -> int:
         # The same keys start a session and stop it.
         if session.working:
             session.stop("Stopped.")
+        elif window.keys.catching:
+            return  # they are pressed to choose new ones
         elif bar.isVisible() and voice.on.is_set():
             voice.set_on(False)
             bar.hide()
@@ -159,9 +169,56 @@ def main() -> int:
     app.screenRemoved.connect(screen_changed)
     follow_screen()
 
+    # The settings window
+    waiting = False  # whether Claude has to be started afresh once the present task is done
+
+    def changed(name):
+        nonlocal waiting
+        if name in ("model", "effort"):
+            waiting = True
+            start_afresh()
+        elif name == "hotkey":
+            watcher.set_hotkey(settings.hotkey)
+            window.refresh()
+        elif name == "watch_fps":
+            eye.fps = settings.watch_fps
+        else:
+            voice.refresh(name)
+
+    def start_afresh(*_):
+        nonlocal waiting
+        if waiting and not session.is_busy:
+            waiting = False
+            session.brain.reconnect()
+
+    def signed_out():
+        try:
+            account.forget_key()
+        except OSError as e:
+            ui.failed.emit(str(e))
+        check_account()
+        session.brain.reconnect()
+
+    def show_settings(on=True):
+        if on:
+            window.open(bar)
+            bar.raise_()
+        else:
+            window.close()
+
+    window.changed.connect(changed)
+    window.sign_in.connect(lambda: account.sign_in(window, connected))
+    window.sign_out.connect(signed_out)
+    bar.settings_clicked.connect(show_settings)
+    ui.settings.connect(show_settings)
+    ui.in_the_way.connect(window.hide)
+    ui.busy.connect(lambda _: QTimer.singleShot(0, start_afresh))
+    ui.ask.connect(lambda _: bar.raise_())  # a question must not be hidden behind the settings
+
     focus = Focus()
     focus_timer = QTimer(interval=250, timeout=focus.remember)
     focus_timer.start()
+    window.gone.connect(focus.give_back)
 
     def typed(text):
         if session.change_look(text) or session.learn(text):
@@ -186,9 +243,10 @@ def main() -> int:
     bar.sign_in_clicked.connect(lambda: account.sign_in(bar, connected))
     bar.quit_clicked.connect(app.quit)
 
-    watcher = Watcher(hands, session.takeover, lambda: session.stop("Stopped."), bar.covers,
+    watcher = Watcher(hands, session.takeover, lambda: session.stop("Stopped."),
+                      lambda x, y: bar.covers(x, y) or window.covers(x, y),
                       settings.hotkey, ui.toggle.emit)
-    watcher.ignore_keys = lambda: bar.typing
+    watcher.ignore_keys = lambda: bar.typing or window.typing
     session.brain.start()
     threading.Thread(target=check_account, daemon=True).start()
     bar.show()
@@ -205,10 +263,9 @@ def main() -> int:
     watcher.start()
     eye.start()
     eye.on.set()
-    keys = settings.hotkey.replace("<", "").replace(">", "").split("+")
-    if sys.platform == "darwin":
-        keys = [{"ctrl": "control", "alt": "option", "cmd": "command"}.get(k, k) for k in keys]
-    bar.show_word("ready", f" (press {' + '.join(k.capitalize() for k in keys)} to talk)")
+    bar.show_word("ready", f" (press {key_names(settings.hotkey)} to talk)")
+    if settings.listen_at_start:
+        voice.set_on(True)
 
     code = app.exec()
     hands.halt()

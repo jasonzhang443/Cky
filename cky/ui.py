@@ -210,7 +210,7 @@ class Mark(QAbstractButton):
 
 
 class Glyph(QAbstractButton):
-    """A small button with a drawn sign: a cross, or two arrows that open the bar out."""
+    """A small button with a drawn sign: a cross, a gear, or two arrows that open the bar out."""
 
     def __init__(self, sign: str, name: str):
         super().__init__()
@@ -243,6 +243,12 @@ class Glyph(QAbstractButton):
             if self.sign == "cross":
                 p.drawLine(QPointF(-4.5, -4.5), QPointF(4.5, 4.5))
                 p.drawLine(QPointF(-4.5, 4.5), QPointF(4.5, -4.5))
+            elif self.sign == "gear":
+                p.drawEllipse(QPointF(0, 0), 5, 5)
+                p.drawPoint(QPointF(0, 0))
+                for tooth in range(8):
+                    x, y = math.cos(tooth * math.pi / 4), math.sin(tooth * math.pi / 4)
+                    p.drawLine(QPointF(5.6 * x, 5.6 * y), QPointF(7.4 * x, 7.4 * y))
             else:
                 for side in (-1, 1):
                     p.drawPolyline([QPointF(side * 2.5, -4), QPointF(side * 6.5, 0), QPointF(side * 2.5, 4)])
@@ -264,6 +270,8 @@ class Bridge(QObject):
     glide = Signal(list)
     tap = Signal()
     look = Signal(object)
+    settings = Signal(bool)
+    in_the_way = Signal()
 
 
 class Bar(QWidget):
@@ -272,7 +280,7 @@ class Bar(QWidget):
     CHANGE_MS = 180  # how long a change of look takes
     ASIDE_MS = 4000  # after making room for the work, it goes back once nothing has needed the place for this long
     submitted, stopped, answered, moved = Signal(str), Signal(), Signal(bool), Signal(int, int)
-    mic_clicked, sign_in_clicked, quit_clicked, expand_clicked = Signal(), Signal(), Signal(), Signal()
+    mic_clicked, sign_in_clicked, quit_clicked, expand_clicked, settings_clicked = (Signal() for _ in range(5))
 
     def __init__(self):
         super().__init__(None, FLOATING)
@@ -296,10 +304,12 @@ class Bar(QWidget):
         self.stop.clicked.connect(self.stopped)
         self.expand = Glyph("expand", "Show the typing field")
         self.expand.clicked.connect(self.expand_clicked)
+        self.gear = Glyph("gear", "Settings")
+        self.gear.clicked.connect(self.settings_clicked)
         self.close_button = Glyph("cross", f"Quit {NAME}")
         self.close_button.clicked.connect(self.quit_clicked)
         self.top = QHBoxLayout()
-        for w in (self.mark, self.entry, self.stop, self.expand, self.close_button):
+        for w in (self.mark, self.entry, self.stop, self.expand, self.gear, self.close_button):
             self.top.addWidget(w, w is self.entry)
         self.top.insertStretch(2)
         self.rows = QVBoxLayout(self)
@@ -324,7 +334,7 @@ class Bar(QWidget):
         for w in (self.stop, self.approve, self.decline, self.sign_in):
             w.hide()
         self.setCursor(Qt.CursorShape.OpenHandCursor)  # it can be dragged by every place that is not a button or the field
-        for w in (self.stop, self.approve, self.decline, self.sign_in, self.expand, self.close_button):
+        for w in (self.stop, self.approve, self.decline, self.sign_in, self.expand, self.gear, self.close_button):
             w.setCursor(Qt.CursorShape.ArrowCursor)
         for w in (self.entry, self.said, self.message, self.question):
             w.solid = lambda: bool(self.question.text())
@@ -378,6 +388,7 @@ class Bar(QWidget):
         for w in (self.entry, self.said, self.message, self.question):
             w.skin, w.k = s, k
         self.expand.wear(s, k)
+        self.gear.wear(s, k)
         self.close_button.wear(s, k)
         self.update()
 
@@ -583,6 +594,9 @@ class Bar(QWidget):
         self._fit()
 
     def set_voice(self, state: str, detail: str):
+        if state == "problem":
+            self.show_failed(detail)
+            return
         if state == "error":
             self.mic = "off"
             self.show_failed(detail)

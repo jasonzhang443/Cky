@@ -100,6 +100,7 @@ Section Uninstall
   Delete "$DESKTOP\${NAME}.lnk"
   Delete "$SMPROGRAMS\${NAME} with Claude Code.lnk"
   DeleteRegKey HKCU "${UNINSTALL}"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${NAME}"
   ; Settings and the saved API key stay in %APPDATA%\${NAME} unless the person agrees to delete them.
   MessageBox MB_YESNO|MB_ICONQUESTION "Also delete your ${NAME} settings and saved API key?" /SD IDNO IDNO keep
   RMDir /r "$APPDATA\${NAME}"

@@ -26,6 +26,7 @@ def speak(text):
 
 def test_speech_becomes_commands():
     v = Voice.__new__(Voice)
+    v.settings = Settings()
     v._model = load_model("base.en")
     v.transcribe(np.zeros(RATE, "f4"))
     noise = np.random.default_rng(0).normal(0, 0.001, RATE).astype("f4")

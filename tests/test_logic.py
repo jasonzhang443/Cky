@@ -337,7 +337,7 @@ def test_a_lost_microphone_is_reported(monkeypatch):
     monkeypatch.setattr(Voice, "transcribe", lambda self, phrase: "")
 
     class Set:
-        speech_model, pause_ms, mic_off_minutes = "x", 350, 5
+        speech_model, language, pause_ms, mic_off_minutes = "x", "en", 350, 5
     states = []
     v = Voice(Set, print, lambda state, detail: states.append(state), None)
     v._began = True

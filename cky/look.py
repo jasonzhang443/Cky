@@ -721,6 +721,18 @@ class Looks:
                 self._last = _about(changed)
             return self._wear(new)
 
+    def set(self, changes: dict, step=True):
+        """From the settings window. A slider sends many of these on its way, and only the first is a step for undo."""
+        with self._lock:
+            new = restyled(self.now, changes, self.fonts)
+            if changed := [f.name for f in fields(Look) if getattr(new, f.name) != getattr(self.now, f.name)]:
+                self._last = _about(changed)
+            self._wear(new, step)
+
+    def undo(self) -> str:
+        with self._lock:
+            return self._undo()
+
     def moved(self, x: int, y: int):
         """The person dragged the bar. Not a step for undo, since they can drag it back."""
         with self._lock:

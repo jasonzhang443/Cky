@@ -126,14 +126,17 @@ class Listener:
 
     def __init__(self, on_move, on_click, on_press, hotkey, on_hotkey):
         self.on_move, self.on_click, self.on_press, self.on_hotkey = on_move, on_click, on_press, on_hotkey
+        self.set_hotkey(hotkey)
+        self.ok = None
+        self._started = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def set_hotkey(self, hotkey: str):
         names = [n.strip("<>") for n in hotkey.split("+")]
         tokens = [getattr(Key, n, None) for n in names]
         self.hot_flags = sum(FLAGS[t] for t in tokens if t in FLAGS)
         last = tokens[-1]
         self.hot_code = CODES[last] if last else LETTERS[names[-1]]
-        self.ok = None
-        self._started = threading.Event()
-        self._thread = threading.Thread(target=self._run, daemon=True)
 
     def start(self) -> bool:
         self._thread.start()

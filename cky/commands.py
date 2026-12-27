@@ -9,6 +9,9 @@ from urllib.parse import quote_plus
 
 # The app's name, Cky, and what speech recognition writes for it. Real words count only after "hey" or before a pause.
 CALLED = re.compile(r"^(?:(?:hey|ok|okay)[\s,]+(?:cky|c\.? ?k\.? ?y|sky|kai|kye|ski)|cky|c\.? ?k\.? ?y|sky(?=[,.!]))\b[\s,.!]*", re.I)
+# Our own settings, not the computer's, so they have to be called ours. The group is there when they should close.
+SETTINGS = re.compile(r"(?:(?:hey |ok |okay )?(?:cky|sky) )?(?:please )?(?:open |show |show me |go to |(close |hide ))?(?:up )?"
+                      r"(?:your|(?:the )?(?:cky|sky)s?|the apps?) (?:settings|preferences|options)(?: window)?(?: please)?")
 FILLER = re.compile(
     r"^(?:(?:hey|ok|okay|um|uh|so|now|please|just|can you|could you|would you|will you|"
     r"go ahead and|i want you to|i'd like you to|let's)\b[\s,]*)+", re.I)

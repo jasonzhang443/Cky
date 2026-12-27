@@ -19,6 +19,15 @@ EXAMPLES = ("Scroll down. Open Notepad. Click Save. Press Enter. New tab. Turn t
 NOISE_TEXT = {"", "you", "thank you", "thanks for watching", "bye", "thank you for watching"}
 
 
+LANGUAGES = {"en": "English", "zh": "Chinese", "nl": "Dutch", "fr": "French", "de": "German", "hi": "Hindi", "it": "Italian",
+             "ja": "Japanese", "ko": "Korean", "pl": "Polish", "pt": "Portuguese", "ru": "Russian", "es": "Spanish",
+             "tr": "Turkish", "uk": "Ukrainian"}
+# "Stop" has to work in the language that is spoken. All other short commands are understood here in English only.
+STOPS = {"stop", "停", "停止", "停下", "arrête", "arrete", "arrêtez", "stopp", "halt", "रुको", "रुकिए", "basta", "ferma", "fermati",
+         "ストップ", "止まって", "止めて", "やめて", "멈춰", "정지", "그만", "stój", "zatrzymaj", "para", "pare", "parar", "стоп",
+         "остановись", "хватит", "alto", "detente", "detén", "dur", "зупинись", "досить"}
+
+
 def load_model(name: str):
     """Whisper that skips most of the silence it normally adds to fill 30 seconds.
 
@@ -90,15 +99,26 @@ class Voice:
         self.settings, self.on_text, self.on_state, self.timings = settings, on_text, on_state, timings
         self.audio, self.on = queue.Queue(), threading.Event()
         self._model = self._ear = None
+        self._model_name = ""
         self._loaded, self._began = threading.Event(), False
         threading.Thread(target=self._work, daemon=True).start()
 
     def transcribe(self, phrase: np.ndarray) -> str:
         self._model.window = min(3000, len(phrase) // 160 + self._model.SPARE)
-        parts, _ = self._model.transcribe(phrase, beam_size=1, language="en", initial_prompt=EXAMPLES,
-                                          condition_on_previous_text=False, without_timestamps=True)
-        text = " ".join(p.text.strip() for p in parts if p.no_speech_prob < 0.6).strip()
-        return "" if re.sub(r"[^a-z ]", "", text.lower()).strip() in NOISE_TEXT else text
+        language = self.settings.language
+        # Without these limits, a voice from a video or another person can make it start over up to five times
+        # and repeat words for many seconds, while what the person says next has to wait. Nobody says more than
+        # about 8 tokens a second in English. Other languages take up to about twice as many for the same words.
+        most = 16 + len(phrase) * (8 if language == "en" else 16) // RATE
+        parts, _ = self._model.transcribe(phrase, beam_size=1, language=language,
+                                          initial_prompt=EXAMPLES if language == "en" else None,
+                                          condition_on_previous_text=False, without_timestamps=True,
+                                          temperature=0, max_new_tokens=most)
+        text = " ".join(p.text.strip() for p in parts if p.no_speech_prob < 0.6 and p.compression_ratio < 2.4).strip()
+        plain = re.sub(r"[^\w ]", "", text.lower()).strip()
+        if language != "en" and plain in STOPS:
+            return "Stop"
+        return "" if plain in NOISE_TEXT else text
 
     def set_on(self, on: bool):
         if on == self.on.is_set():
@@ -107,7 +127,7 @@ class Voice:
             self._began = False
             self.on.set()
             self.on_state("loading", "Starting the microphone." if self._loaded.is_set() else "")
-            self._ear = Microphone(RATE, BLOCK, self._sound, self._ended)
+            self._ear = Microphone(RATE, BLOCK, self._sound, self._ended, name=self.settings.microphone)
         else:
             self.on.clear()
             if self._ear:
@@ -115,6 +135,24 @@ class Voice:
                 self._ear = None
             self.audio.put(None)
             self.on_state("off", "")
+
+    def refresh(self, name: str):
+        """One of the settings has changed: use it from now on, also while listening."""
+        if name == "microphone" and self.on.is_set():
+            self.set_on(False)
+            self.set_on(True)
+        elif name in ("speech_model", "language"):
+            self.audio.put("model")
+        elif name == "pause_ms":
+            self.audio.put(None)
+
+    def _load(self):
+        name = self.settings.speech_model
+        if self.settings.language != "en":
+            name = name.removesuffix(".en")  # the ones ending in .en know only English
+        if name != self._model_name:
+            self._model, self._model_name = load_model(name), name
+        self.transcribe(np.zeros(RATE, np.float32))  # the first call is slow, so spend it now
 
     def _sound(self, data: bytes):
         if not self._began:
@@ -135,12 +173,14 @@ class Voice:
                                "microphone button to try again. Esc twice still stops me.")
 
     def _work(self):
-        try:
-            self._model = load_model(self.settings.speech_model)
-            self.transcribe(np.zeros(RATE, np.float32))  # the first call is slow, so spend it now
-        except Exception as e:  # download, disk and runtime errors have no common type
-            self.on_state("error", f"Speech could not load, but typing works: {e}")
-            return
+        while True:
+            try:
+                self._load()
+                break
+            except Exception as e:  # download, disk and runtime errors have no common type
+                self.on_state("error", f"Speech could not load, but typing works: {e}")
+                while not isinstance(self.audio.get(), str):
+                    pass  # until another model is chosen in the settings
         self._loaded.set()
         if self.on.is_set() and self._began:
             self.on_state("listening", "")
@@ -157,6 +197,16 @@ class Voice:
                     self.on_state("lost", "")
                 continue
             silent = 0
+            if isinstance(block, str):
+                while not self.audio.empty():  # the latest settings count, and sound from before is not worth its wait
+                    self.audio.get()
+                self.on_state("loading", "Getting speech ready. A new choice is downloaded once.")
+                try:
+                    self._load()
+                    self.on_state("listening" if self.on.is_set() else "off", "")
+                except Exception as e:
+                    self.on_state("problem", f"That speech model could not load, so I keep using the one from before: {e}")
+                block = None
             if block is None:
                 cutter, draft = PhraseCutter(self.settings.pause_ms), None
                 continue

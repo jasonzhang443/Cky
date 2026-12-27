@@ -83,7 +83,7 @@ def test_the_voice_turns_on_and_off(monkeypatch):
     from cky import voice
     from cky.config import Settings
     monkeypatch.setattr(voice, "load_model", lambda name: type("M", (), {"SPARE": 0, "transcribe": lambda *a, **k: ([], None)})())
-    monkeypatch.setattr(voice, "Microphone", lambda *a: Microphone(*a, command=[sys.executable, "-c", FAKE.format(fail=False)]))
+    monkeypatch.setattr(voice, "Microphone", lambda *a, **k: Microphone(*a, **k, command=[sys.executable, "-c", FAKE.format(fail=False)]))
     states = []
     v = voice.Voice(Settings(), lambda t: None, lambda *s: states.append(s[0]), None)
     assert v._loaded.wait(5)

@@ -306,7 +306,7 @@ class Watcher:
     def __init__(self, hands: Hands, on_takeover, on_double_escape, ignore_click=lambda x, y: False,
                  hotkey="<ctrl>+<alt>+<space>", on_hotkey=lambda: None):
         self.hands, self.on_takeover, self.on_double_escape = hands, on_takeover, on_double_escape
-        self.ignore_click = ignore_click
+        self.ignore_click, self._on_hotkey = ignore_click, on_hotkey
         self._pos, self._travel, self._esc = None, deque(), 0.0
         self.ignore_keys = lambda: False  # true while the person types in our own bar
         if sys.platform == "darwin":
@@ -324,6 +324,17 @@ class Watcher:
     def start(self):
         for listener in self._listeners:
             listener.start()
+
+    def set_hotkey(self, hotkey: str):
+        """Other keys from now on."""
+        if sys.platform == "darwin":
+            self._listeners[0].set_hotkey(hotkey)
+            return
+        old, new = self._listeners[-1], keyboard.GlobalHotKeys({hotkey: self._on_hotkey})
+        if old.running:
+            new.start()  # before the old ones go, so that some keys always stop it
+            old.stop()
+        self._listeners[-1], self._hotkey, self._down = new, set(keyboard.HotKey.parse(hotkey)), set()
 
     def close(self):
         for listener in self._listeners:

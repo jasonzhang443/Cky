@@ -1,6 +1,7 @@
 """Settings and timing log, kept in the usual per-user folder for app data."""
 import json
 import os
+import re
 import sys
 import time
 from dataclasses import asdict, dataclass, fields
@@ -30,12 +31,38 @@ def host_app() -> str:
     return NAME if getattr(sys, "packaged", False) else "Terminal"
 
 
+KEYS = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "cmd": "Win"}
+if sys.platform == "darwin":
+    KEYS = {"ctrl": "Control", "alt": "Option", "shift": "Shift", "cmd": "Command"}
+
+
+def key_names(hotkey: str) -> str:
+    """The keys as they are written on a keyboard: Ctrl + Alt + Space."""
+    return " + ".join(KEYS.get(k, k.capitalize()) for k in hotkey.replace("<", "").replace(">", "").split("+"))
+
+
+def key_problem(hotkey: str) -> str:
+    """Empty if these keys can start and stop the app. They must never be keys that turn up in ordinary typing, or that
+    the app presses itself, such as Ctrl + C."""
+    *holds, last = hotkey.split("+")
+    if (len(set(holds)) != len(holds) or any(h.strip("<>") not in KEYS or h[:1] != "<" for h in holds)
+            or not re.fullmatch(r"[a-z0-9]|<space>|<f([1-9]|1[0-2])>", last)):
+        return "Hold Ctrl, Alt or the like, and press a letter, a number, Space or F1 to F12.".replace("Ctrl, Alt", f"{KEYS['ctrl']}, {KEYS['alt']}")
+    strong = [h for h in holds if h != "<shift>"]
+    if last.startswith("<f") or len(strong) > 1 or strong and ("<shift>" in holds or last == "<space>"):
+        return ""
+    return "Those keys are used while typing. Hold one more key with them."
+
+
 @dataclass
 class Settings:
     model: str = "claude-opus-5-6"
     effort: str = "low"              # low is quickest; medium or high for harder tasks
     hotkey: str = "<ctrl>+<alt>+<space>"
     speech_model: str = "base.en"    # tiny.en is quicker, small.en is more accurate
+    language: str = "en"             # what the person speaks. Other than en, speech_model is used without its .en
+    microphone: str = ""             # its name. Empty, or not plugged in: the one the computer uses
+    listen_at_start: bool = False
     pause_ms: int = 350              # silence that ends a phrase
     mic_off_minutes: int = 5         # turn the microphone off after this long unused
     watch_fps: int = 30              # how often the live watcher looks at the screen
@@ -49,7 +76,10 @@ class Settings:
         except (OSError, ValueError):
             return cls()
         known = {f.name: type(f.default) for f in fields(cls)}
-        return cls(**{k: v for k, v in raw.items() if k in known and type(v) is known[k]})
+        found = cls(**{k: v for k, v in raw.items() if k in known and type(v) is known[k]})
+        if key_problem(found.hotkey):  # there must always be keys that stop it
+            found.hotkey = cls.hotkey
+        return found
 
     def save(self) -> None:
         (data_dir() / "settings.json").write_text(json.dumps(asdict(self), indent=2), "utf-8")

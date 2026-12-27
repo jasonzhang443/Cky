@@ -68,6 +68,23 @@ def save_key(key: str) -> None:
     path.write_bytes(_windows_crypt(key.encode(), lock=True) if sys.platform == "win32" else key.encode())
 
 
+def key_end() -> str:
+    """The last letters of the key in use, enough to tell which one it is. The key itself is never shown."""
+    key = "" if personal else next((os.environ[n] for n in KEY_NAMES if os.environ.get(n)), "")
+    return key[-4:] if len(key) >= 20 else ""
+
+
+def forget_key() -> None:
+    if sys.platform == "darwin":
+        subprocess.run(["/usr/bin/security", "delete-generic-password", "-a", NAME, "-s", NAME], capture_output=True)
+        if saved_key():
+            raise OSError("The keychain did not let go of the key.")
+    else:
+        (data_dir() / "key").unlink(missing_ok=True)
+    for name in KEY_NAMES:
+        os.environ.pop(name, None)
+
+
 def problem_with(key: str) -> str:
     """Empty if Anthropic accepts the key. Listing the models costs nothing."""
     import ssl

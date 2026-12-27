@@ -114,6 +114,10 @@ class Session:
 
     def change_look(self, text: str) -> bool:
         """Changes how the app looks, if that is surely what was asked. Works at any time, also while Claude is busy."""
+        if m := commands.SETTINGS.fullmatch(commands.plain(text)):
+            self.ui.said(text)
+            self.ui.settings(not m[1])
+            return True
         if not self.looks:
             return False
         started = time.perf_counter()

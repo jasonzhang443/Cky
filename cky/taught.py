@@ -35,6 +35,7 @@ HELP_TEXT = ("Try: “open Chrome”, “scroll down”, “click Save”, “ty
 
 class Taught:
     def __init__(self, path):
+        self.on_change = lambda: None
         self.path, self._lock = path, threading.Lock()
         self._new = False
         self._before = None  # what was kept before the last change
@@ -66,6 +67,30 @@ class Taught:
         fresh.write_text(json.dumps({"phrases": dict(self.phrases.values()), "notes": self.notes}, indent=2,
                                     ensure_ascii=False), "utf-8")
         os.replace(fresh, self.path)
+        self.on_change()
+
+    # From the settings window
+    def teach(self, said: str, means: str) -> str:
+        with self._lock:
+            self._before = None  # "undo that" is about what was said, not about this window
+            return self._teach(said.strip(" .,!?\"“”"), means.strip())
+
+    def remember(self, note: str) -> str:
+        with self._lock:
+            self._before = None
+            return self._remember(" ".join(note.split()))
+
+    def remove(self, phrase: str = "", note: str = ""):
+        with self._lock:
+            self._before = None
+            self.phrases.pop(plain(phrase), None)
+            self.notes = [n for n in self.notes if n != note]
+            self._save()
+
+    def clear(self):
+        with self._lock:
+            self._before, self.phrases, self.notes = None, {}, []
+            self._save()
 
     def said(self, text: str) -> str | None:
         """Answers if this teaches, forgets or asks about something. Otherwise None."""

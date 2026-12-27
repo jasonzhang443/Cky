@@ -2,6 +2,11 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.5.0
+- A settings window, behind the gear on the bar or "open your settings": the look, the pointer, microphone, language, speech recognition, Claude's model and account, the keys, opening at sign-in, and everything you taught Cky. Changes count at once, and follow what you ask by voice. Asking before sending, buying or deleting can't be turned off there, and there are always keys that stop Cky.
+- Cky can listen in 14 more languages. "Stop" works in each. Other short commands are understood at once in English only and otherwise go to Claude. Not tested with real speech yet.
+- A voice from a video or from other people in the room no longer keeps speech recognition busy for seconds: 3 s of mixed voices took 0.7 s instead of 4.9 s on a Mac.
+
 ## 0.4.0
 - The pointer is now a flat orange dot with a purple edge and a soft glow, without the dark outline. It clicks with its middle.
 - Change the pointer while Cky runs: "make your cursor a star", "give the cursor stripes", "make it bigger", "change your click effect to sparks". It shows itself for a moment.
