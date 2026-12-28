@@ -11,7 +11,7 @@ You need [uv](https://docs.astral.sh/uv/) and curl. For Windows installers also 
 
 ## What people see when they install
 
-**Mac** (Apple silicon, macOS 14 or later): open the .dmg and drag Cky to Applications. The app is not notarized by Apple, so the first start is blocked. The person goes to System Settings > Privacy & Security, scrolls down, presses **Open Anyway** and confirms ([Apple's page](https://support.apple.com/102445)). Then macOS asks for Accessibility, Screen Recording and Microphone access, under the name Cky.
+**Mac** (Apple silicon, macOS 14 or later): open the .dmg and drag Cky to Applications. The app is not notarized by Apple, so the first start is blocked. The person goes to System Settings > Privacy & Security, scrolls down, presses **Open Anyway** and confirms ([Apple's page](https://support.apple.com/102445)). Then Cky's setup guide goes through the permissions, one at a time: Accessibility, Screen Recording and Microphone, under the name Cky. On macOS 27.3 or later, the first one is under Privacy & Security > System & App Protection Override instead.
 
 **Windows** (10 or 11, 64-bit): run the Setup file. It has no questions, needs no administrator, and starts Cky when done. The file is not signed, so SmartScreen may show a blue warning: **More info**, then **Run anyway**. Some workplaces block that. Remove Cky in Settings > Apps.
 
