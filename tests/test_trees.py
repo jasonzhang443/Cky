@@ -95,6 +95,15 @@ def test_mac_controls(monkeypatch, app_name, told):
     monkeypatch.delitem(sys.modules, "cky.mac_tree")
 
 
+@pytest.mark.parametrize("role,room", [("AXTextArea", True), ("AXWebArea", True), ("AXTextField", False), ("AXComboBox", False), (None, True)])
+def test_mac_boxes_for_one_line(monkeypatch, role, room):
+    app = {"AXTitle": "Safari", **({"AXFocusedUIElement": ax(role)} if role else {})}
+    monkeypatch.setitem(sys.modules, "ApplicationServices", FakeAx(system={"AXFocusedApplication": app}, told=[], owner=77, apps={}))
+    monkeypatch.delitem(sys.modules, "cky.mac_tree", raising=False)
+    assert importlib.import_module("cky.mac_tree").takes_lines() is room
+    monkeypatch.delitem(sys.modules, "cky.mac_tree")
+
+
 def test_windows_controls(monkeypatch):
     import ctypes
 

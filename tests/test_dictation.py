@@ -34,7 +34,8 @@ class Page:
 
 
 @pytest.fixture
-def d(s):  # noqa: F811
+def d(s, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("cky.dictation.takes_lines", lambda: True)  # not asking the real screen
     s.page = Page(s.runner.hands)
     s.runner.hands.pointer = None
     s.told = []
@@ -135,3 +136,13 @@ def test_no_new_line_where_it_would_send(d, monkeypatch):
     monkeypatch.setattr(dictation, "takes_lines", lambda: False)
     d.say("start dictating", "Hello.", "new line", "Bye.")
     assert d.page.text == "Hello. Bye." and any("no room for a new line" in str(a) for a in d.ui.log)
+
+
+def test_a_flag_right_after_an_emoji():
+    from cky.dictation import letters
+    assert [letters(t) for t in ("👍🇩🇪", "👨\u200d👩\u200d👧🇩🇪🇫🇷", "1\ufe0f\u20e3❤\ufe0f", "Hi 👋🏽")] == [2, 3, 2, 4]
+
+
+def test_signs_go_one_by_one():
+    from cky.dictation import letters
+    assert letters("नमस्ते") == 6 and letters("ที่นี่") == 6 and letters("مَرْحَبًا") == 9 and letters("café") == 4

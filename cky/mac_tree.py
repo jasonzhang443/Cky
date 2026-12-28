@@ -122,6 +122,15 @@ class MacTree:
         return items
 
 
+def takes_lines() -> bool:
+    """Whether Shift+Option+Return adds a line where the keyboard is now. A one-line box on a web page submits its form
+    instead. Anything that can't be asked counts as a box for more lines."""
+    app = MacTree()._window()[0]
+    focus = MacTree._get(app, "AXFocusedUIElement") if app else None
+    # Search boxes and password boxes have the first role too.
+    return focus is None or MacTree._get(focus, "AXRole") not in ("AXTextField", "AXComboBox")
+
+
 def missing_permissions() -> list[str]:
     """Asks macOS for what is missing, which also lists the app in System Settings."""
     import Quartz

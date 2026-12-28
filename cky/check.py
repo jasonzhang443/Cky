@@ -22,6 +22,7 @@ class Practice:
         self.q = queue.Queue()
         threading.Thread(target=lambda: [self.q.put(line.strip().split("|")) for line in self.p.stdout],
                          daemon=True).start()
+        self.place = ""
         self.expect("ready", timeout=20)
 
     def expect(self, kind, value=None, timeout=8) -> float:
@@ -31,6 +32,8 @@ class Practice:
                 e = self.q.get(timeout=left)
             except queue.Empty:
                 break
+            if e[0] == "ready":
+                self.place = e[1]
             if e[0] == kind and value in (None, e[1]):
                 return float(e[2])
         raise AssertionError(f"never saw {kind} {value or ''}")
@@ -106,6 +109,15 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
     borrowed = []
     step = "the text field"
     hands.on_borrow = lambda: borrowed.append(step)
+    last = ["nothing", None, 0.0]  # what was done last, where, and when
+
+    def remember(what, act, place):
+        def done(*args, **more):
+            last[:] = what, place(*args, **more), time.perf_counter()
+            return act(*args, **more)
+        return done
+    hands.click = remember("click", hands.click, lambda x, y, *_, **__: (x, y))
+    hands.scroll = remember("scroll", hands.scroll, lambda direction, amount, at=None: at)
     hands.changed_since = lambda moment: eye.last_change > moment
     if hands.pointer:
         eye._tree.target = hands.pointer.app
@@ -115,7 +127,7 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
     window = Practice()
     try:
         found = eye.wait_for("Continue", 20, hands.stop)
-        note(found, "the live watcher reads the practice window")
+        note(found, "the live watcher reads the practice window", f"on a screen of {eye.width}x{eye.height}")
         if not found:
             lines.extend(problems)
             return lines, False
@@ -180,9 +192,9 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
         note(True, "command to click", f"{statistics.median(clicks):.0f} ms median, {max(clicks):.0f} ms worst")
         note(True, "screen change to text read", f"{statistics.median(reads):.0f} ms median, {max(reads):.0f} ms worst")
         note(True, "live watcher", f"{eye.frame_rate:.0f} frames per second at {eye.width}x{eye.height}")
-        from .ear import Microphone
-        waits, trouble = [], []
-        for _ in range(10):  # the sound itself is thrown away
+        from .ear import Microphone, microphones
+        waits, trouble, heard, plugged_in = [], [], False, microphones()
+        for _ in range(10 if plugged_in else 0):  # the sound itself is thrown away
             sound, began = threading.Event(), time.perf_counter()
             ear = Microphone(16000, 480, lambda data: sound.set(), lambda why: (trouble.append(why), sound.set()))
             heard = sound.wait(10)
@@ -191,8 +203,12 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             ear.process.wait(3)
             if trouble or not heard:
                 break
-        note(heard and not trouble, "microphone on and off 10 times",
-             trouble[0] if trouble else f"{statistics.median(waits):.0f} ms median to start")
+        if plugged_in:
+            note(heard and not trouble, "microphone on and off 10 times",
+                 trouble[0] if trouble else f"{statistics.median(waits):.0f} ms median to start")
+        else:
+            lines.append("SKIPPED  microphone on and off: no microphone was found")
+            print(lines[-1], flush=True)
         if with_model:
             from . import account
             from . import brain as brains
@@ -217,6 +233,12 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
                 b.close()
     except (AssertionError, ValueError, subprocess.TimeoutExpired) as e:
         note(False, "stopped early", str(e))
+        what, at, when = last  # numbers only, nothing that was read from the screen
+        lines.append(f"      screen {eye.width}x{eye.height} at {eye.area['left']},{eye.area['top']}, practice window {window.place}, "
+                     f"last {what} at {f'{at[0]:.0f},{at[1]:.0f}' if at else 'no place'}, the screen "
+                     f"{'changed' if eye.last_any > when else 'did not change'} after it, "
+                     f"pointer borrowed for: {', '.join(borrowed) or 'nothing'}")
+        print(lines[-1], flush=True)
     finally:
         window.close()
         eye.close()

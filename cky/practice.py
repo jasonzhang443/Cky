@@ -8,7 +8,9 @@ app = QApplication([])
 w = QWidget(windowTitle="Practice window")
 if sys.platform != "darwin":  # on a Mac a window that stays on top is not an ordinary one, and is tested as such
     w.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
-w.setGeometry(200, 200, 900, 600)
+free = app.primaryScreen().availableGeometry()  # a button below the edge of a small screen could never be found
+w.setGeometry(free.x() + min(200, free.width() // 12), free.y() + min(200, free.height() // 12),
+              min(900, free.width() * 3 // 4), min(600, free.height() * 3 // 4))
 box = QVBoxLayout(w)
 
 
@@ -52,5 +54,7 @@ if sys.platform == "darwin":
     NSApp.activateIgnoringOtherApps_(True)
     w.raise_()
     w.activateWindow()
-say("ready", "")
+app.processEvents()
+at = w.frameGeometry()
+say("ready", f"{at.width()}x{at.height()} at {at.x()},{at.y()}")
 app.exec()

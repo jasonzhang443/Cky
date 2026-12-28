@@ -49,7 +49,19 @@ jobs:
           codesign -d -r- /Applications/Cky.app
       - name: Load every part
         run: /Applications/Cky.app/Contents/MacOS/Cky -m cky.parts
+      - name: Self-test (GitHub's Macs may not allow screen or mouse control)
+        continue-on-error: true
+        run: |
+          mkdir pictures
+          (while sleep 2; do screencapture -x "pictures/$(date +%H%M%S).png"; done) &
+          camera=$!
+          result=0
+          /Applications/Cky.app/Contents/MacOS/Cky -m cky.check --no-model || result=$?
+          kill $camera
+          cp ~/Library/Application\ Support/Cky/check-report.txt . || true
+          exit $result
       - name: Start it
+        if: ${{ !cancelled() }}
         run: |
           open /Applications/Cky.app
           sleep 25
@@ -57,14 +69,14 @@ jobs:
           pgrep -f Cky.app/Contents/MacOS/Cky
           cat ~/Library/Logs/Cky.log || true
           codesign --verify --strict /Applications/Cky.app # still whole after it has run
-      - name: Self-test (GitHub's Macs may not allow screen or mouse control)
-        continue-on-error: true
-        run: /Applications/Cky.app/Contents/MacOS/Cky -m cky.check --no-model
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: mac-results
-          path: started.png
+          path: |
+            started.png
+            check-report.txt
+            pictures
       - uses: actions/upload-artifact@v4
         if: inputs.share
         with:
@@ -95,10 +107,25 @@ jobs:
           exit $p.ExitCode
       - name: Self-test
         run: |
+          mkdir pictures | Out-Null
+          $shots = Start-Job -ArgumentList "$pwd\pictures" {
+            param($folder)
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            while ($true) {
+              Start-Sleep 2
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+              $i.Save("$folder\$(Get-Date -Format HHmmss).png")
+              $i.Dispose()
+            }
+          }
           $p = Start-Process "$env:LOCALAPPDATA\Programs\Cky\Cky.exe" -ArgumentList "-X utf8 -m cky.check --no-model" -Wait -PassThru -NoNewWindow -RedirectStandardOutput check.txt -RedirectStandardError check-errors.txt
+          Stop-Job $shots
           Get-Content check.txt, check-errors.txt
           exit $p.ExitCode
       - name: Start it
+        if: ${{ !cancelled() }} # also when the self-test failed
         run: |
           Start-Process "$env:LOCALAPPDATA\Programs\Cky\Cky.exe"
           Start-Sleep 25
@@ -110,6 +137,7 @@ jobs:
           Get-Content "$env:APPDATA\Cky\Cky.log" -ErrorAction SilentlyContinue
           Get-Process Cky
       - name: Remove it
+        if: ${{ !cancelled() }} # also when the self-test failed
         run: |
           Start-Process "$env:LOCALAPPDATA\Programs\Cky\Uninstall Cky.exe" -ArgumentList /S -Wait
           Start-Sleep 15
@@ -121,6 +149,7 @@ jobs:
           path: |
             started.png
             check.txt
+            pictures
       - uses: actions/upload-artifact@v4
         if: inputs.share
         with:

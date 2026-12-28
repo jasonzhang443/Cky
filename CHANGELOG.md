@@ -2,6 +2,11 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.7.2
+- Mac: in a box for one line, such as a search box or a form field on a web page, "new line" no longer presses anything, and the bar says why. Tested with stand-ins only. On Windows, it can still submit such a box on a web page.
+- "Scratch that" deletes the right amount in Hindi, Thai, Hebrew and Arabic with vowel signs, and with a flag right after another emoji. In 0.7.1 it could delete too much or leave some behind. The count matches Chrome, a Qt text box and, except for emoji, a Windows text box under Wine.
+- The self-test works on small screens, skips the microphone check if there is no microphone, and says more when it stops early.
+
 ## 0.7.1
 - **Fixes "new line" while dictating, which could send your message in 0.7.0.** In a Mac's own text boxes that send on Return, Shift+Enter counted as Return. In some Windows dialogs it pressed the default button. Please update before you dictate.
 - On a Mac, "new line" now presses Shift+Option+Enter, which added a line without sending in a native and a web test box. In Windows' own text boxes, Cky checks first, and doesn't press anything if it would press a button. Tested under Wine, not on a real PC.

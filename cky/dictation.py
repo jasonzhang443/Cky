@@ -33,18 +33,29 @@ def asks_to_start(text: str) -> bool:
     return bool(START.fullmatch(plain(FILLER.sub("", CALLED.sub("", text.strip())))))
 
 
+FLAG = re.compile("[\U0001f1e6-\U0001f1ff]{2}")  # Qt counts one right after another emoji as two letters
+
+
 def letters(text: str) -> int:
-    """How many letters a person sees, which is also what a backspace deletes. An emoji can be made of many characters."""
-    finder, count = QTextBoundaryFinder(QTextBoundaryFinder.BoundaryType.Grapheme, text), 0
-    while finder.toNextBoundary() != -1:
-        count += 1
+    """How many backspaces delete this. One takes a whole emoji, however many characters that is made of. It takes
+    only one sign from a letter that is written with several, as in Hindi, Thai or Arabic with vowel signs."""
+    text = FLAG.sub("x", text)
+    finder, count, at = QTextBoundaryFinder(QTextBoundaryFinder.BoundaryType.Grapheme, text), 0, 0
+    inside = text.encode("utf-16-le")  # Qt counts in these
+    while (end := finder.toNextBoundary()) != -1:
+        one, at = inside[at * 2:end * 2].decode("utf-16-le"), end
+        signs = any(unicodedata.category(c)[0] == "M" and c not in "\ufe0e\ufe0f\u20e3" for c in one)
+        count += len(one) if signs else 1
     return count
 
 
 def takes_lines() -> bool:
-    if sys.platform != "win32":
+    if sys.platform == "win32":
+        from .windows_apps import takes_lines as asked
+    elif sys.platform == "darwin":
+        from .mac_tree import takes_lines as asked
+    else:
         return True
-    from .windows_apps import takes_lines as asked
     return asked()
 
 
