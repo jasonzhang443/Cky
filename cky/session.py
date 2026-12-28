@@ -30,6 +30,7 @@ class Session:
         self.numbers = None              # numbers on what can be clicked (numbers.py)
         self.reading = None              # reads the screen out loud (reading.py)
         self.quick = None                # sums, units and dates (quick.py)
+        self.lists = None                # shopping and other lists (lists.py)
         self.timers = None               # timers and reminders (timers.py)
         self.lookout = None              # waits for words on the screen (lookout.py)
         self.shut = False                # true while nothing may be asked at all (guard.py)
@@ -100,6 +101,8 @@ class Session:
         back = self._take_back() if said in commands.BACK and not self.working else None
         if back == "taught":
             return self.ui.reply(self.taught.undo())
+        if back == "lists":
+            return self.ui.reply(self.lists.undo())
         with self._lock:
             if self._stopping:
                 # The old work is still winding down. Starting now would undo the stop.
@@ -111,7 +114,7 @@ class Session:
                 text = text if steps else "Undo the last thing that was done for me, and only that."
             else:
                 picked = self.numbers.steps(text) if self.numbers else None
-                picked = picked or (self.quick.steps(text) if self.quick else None)
+                picked = picked or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None)
                 steps = picked or self._last if picked or said in commands.AGAIN else commands.parse(text, self.runner.apps.find,
                                                                                   lambda words: len(self.runner.eye.scene.matches(words)))
             if steps:
@@ -251,6 +254,13 @@ class Session:
             self.ui.said(text)
             self.ui.reply(done)
             return True
+        if self.lists and (done := self._list_said(text)):
+            self.ui.said(text)
+            self._did_locally = [*self._did_locally[-9:], f"answered “{text}” with “{done}”"]
+            self.reply(done)
+            if self.lists.changed():
+                self._can_take_back("lists")
+            return True
         try:
             done = self.taught.said(text)
         except (ValueError, OSError) as e:
@@ -267,6 +277,12 @@ class Session:
         if self.taught.changed():
             self._can_take_back("taught")
         return True
+
+    def _list_said(self, text: str) -> str | None:
+        try:
+            return self.lists.said(text)
+        except OSError as e:
+            return f"I can't save your lists: {e}"
 
     def _say_or_not(self, said: str):
         self.hush()

@@ -14,7 +14,7 @@ import objc
 import Quartz as Q
 from Foundation import NSData, NSLocale
 
-from .eye import Reader
+from .eye import Quicker, Reader
 
 GAP, COLUMN, SCALE = 10, 900, 2
 # It sometimes gives Cyrillic letters for Latin ones that look the same, such as in "API". Words would then not be found.
@@ -39,12 +39,14 @@ def plain(crop: np.ndarray) -> np.ndarray:
 
 class MacReader(Reader):
     LIMIT_S = 2.0  # it normally needs 0.05 to 0.5 seconds
+    FEW = 4  # as many lines as one change often brings
     BATCH = 200  # a whole window in one go takes about as long as 40 lines
 
     WAITS = (0, 2, 5, 10, 20, 30, 60, 60, 120, 120, 300)  # seconds before each try to get it ready
 
     def __init__(self, remember: int = 6000):
         super().__init__(remember)
+        self.few = Quicker()
         self.ready, self._failed, self._rest_until, self._asking = False, 0, 0.0, None
         # While the other reader does all the work, it must not keep the whole processor busy for that.
         self._every_core, self._pool = self._pool, ThreadPoolExecutor(2, "read")
@@ -109,9 +111,16 @@ class MacReader(Reader):
         # One question at a time: a second one would only wait behind the first.
         if not self.ready or time.monotonic() < self._rest_until or self._asking and self._asking.is_alive():
             return self._other(crops)
+        began, few = time.perf_counter(), len(crops) <= self.FEW
+        if few and self.few.ours(began):
+            texts = self._other(crops)
+            self.few.add("ours", time.perf_counter() - began)
+            return texts
         try:
             texts = self._look_in_time(crops)
             self._failed = 0
+            if few:
+                self.few.add("system", time.perf_counter() - began)
         except Exception as e:  # keep reading, only slower, and try again soon
             self._failed += 1
             self._rest_until = time.monotonic() + min(60, 2 ** self._failed)

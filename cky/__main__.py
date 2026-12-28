@@ -18,6 +18,7 @@ from .focus import Focus
 from .guard import KEYS, Guard
 from .guide import Guide
 from .hands import Hands, Watcher
+from .lists import Lists
 from .look import Looks, skin
 from .lookout import Lookout
 from .numbers import Numbers
@@ -73,7 +74,7 @@ def main() -> int:
     guide = Guide(settings)
     session, cursor = Session(runner, Screenside, timings, looks, taught), None
     session.numbers = Numbers(eye.scene, ui.draw.emit)
-    session.quick = Quick()
+    session.quick, session.lists = Quick(), Lists(data_dir() / "lists.json")
     session.lookout = Lookout(eye.scene, session.spotted)
     ui.beep.connect(app.beep)
     ui.appear.connect(lambda: bar.isVisible() or bar.show())

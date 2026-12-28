@@ -247,6 +247,40 @@ class Reader:
         return (crop.shape[:2], hash(crop.tobytes())) in self.seen
 
 
+class Quicker:
+    """Which of two readers to give a few lines to. The system's reader is the first choice, and the quickest for a whole
+    window. But on some computers it takes a third of a second for even one line, where ours takes a hundredth."""
+    SLOW_S, AGAIN_S = 0.1, 60  # what is too slow, and how soon to give the system's another chance
+
+    def __init__(self):
+        self.took = {"system": deque(maxlen=5), "ours": deque(maxlen=5)}
+        self._ask_again, self._warm = 0.0, False
+
+    def _usual(self, which: str) -> float | None:
+        times = sorted(self.took[which])
+        return times[len(times) // 2] if times else None
+
+    def ours(self, now: float) -> bool:
+        """Whether ours should read the next few lines."""
+        system, mine = self._usual("system"), self._usual("ours")
+        if len(self.took["system"]) < 3 or system < self.SLOW_S or mine is not None and mine > system / 2:
+            return False
+        if now > self._ask_again:
+            self._ask_again, first = now + self.AGAIN_S, not self._ask_again
+            return first
+        return True
+
+    def add(self, which: str, seconds: float):
+        if which == "ours" and not self._warm:
+            self._warm = True  # the first time takes longer, and says nothing about the next ones
+            return
+        self.took[which].append(seconds)
+
+    def __str__(self):
+        said = [f"{which} {self._usual(which) * 1000:.0f} ms" for which in self.took if self.took[which]]
+        return ", ".join(said) or "not timed yet"
+
+
 class Scene:
     """What is on screen now. Items keep their number while they stay in place."""
 

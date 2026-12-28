@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.15.0
+- Lists by voice, without Claude: "Add milk and eggs to my shopping list", "What's on my shopping list?", "Take milk off it", "Type my shopping list". To-do, packing, gift and other lists work the same way, and "Make a list called camping" starts your own. "Undo that" takes back the last change. The lists are kept in a file on this computer.
+- Mac: where the text reader of macOS takes longer than a tenth of a second for a few lines, as on a virtual Mac, Cky's own reader takes over for small changes, if it is at least twice as quick there. With a stand-in for such a slow reader, a changed line took about 25 ms to read, down from 331. Whole windows still go to the reader of macOS. Not yet tested on a Mac.
+
 ## 0.14.0
 - Sums, units, the time and dates are answered at once on the computer, without Claude: "What's 15% of 240?", "What's a 20% tip on 45?", "72 Fahrenheit in Celsius", "How many days until Friday?", "What's the date in 3 weeks?". "Times 3" goes on with the last result for two minutes, and "Type the answer" writes it where the text cursor is. Anything it is not sure about goes to Claude as before, currencies and the time in other cities among them.
 

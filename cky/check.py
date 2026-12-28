@@ -412,6 +412,8 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
         if sys.platform == "darwin":
             lines.append(f"      text was read by the reader of macOS {len(reads) - stood_in} times, by the slower stand-in {stood_in} times")
             print(lines[-1], flush=True)
+            lines.append(f"      a few lines at a time: {getattr(eye._reader, 'few', 'not timed')}")
+            print(lines[-1], flush=True)
         note(True, "live watcher", f"{eye.frame_rate:.0f} frames per second at {eye.width}x{eye.height}")
         if threading.current_thread() is threading.main_thread():
             step = "a number"
