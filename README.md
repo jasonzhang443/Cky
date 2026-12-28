@@ -44,6 +44,8 @@ You need Windows 10 or 11 (64-bit), or a Mac with Apple silicon and macOS 14 or 
    - **Mac:** open Terminal, type `bash ` (with a space), drag `Start Cky.command` into the window and press Return.
 3. **Mac only:** macOS asks for Accessibility, Screen Recording and Microphone access for Terminal. Turn them on in System Settings > Privacy & Security, then start Cky again.
 
+   **Don't use the microphone while the bar asks for a permission.** Until all of them are on, Cky can still act on your Mac, but the keys that stop it may not work. A fix is on its way.
+
 The first start installs [uv](https://docs.astral.sh/uv/) if you don't have it, then downloads Python, the app's parts and a speech model. That takes a few minutes.
 
 ## Tutorial
@@ -78,7 +80,7 @@ Open a web page and try these one at a time:
 
 Learn this before you hand it bigger tasks. Any of these stops Cky at once:
 
-- Press **Escape twice**.
+- Press **Escape twice**. On a Mac this needs [the permissions](#start-it) first.
 - Say **"stop"**.
 - Press **Stop** in the bar.
 
@@ -211,7 +213,7 @@ Click the gear on the bar, or say "open your settings". Changes count at once, e
 - **Keys and start**: the keys that start listening and stop the work, opening Cky when you sign in to your computer, its own pointer, and how often it looks at the screen.
 - **Taught**: your phrases and what it remembers.
 
-Asking before it sends, buys or deletes something can't be turned off here, and there are always keys that stop it. The settings are kept in `settings.json`, `look.json` and `taught.json`, in `%APPDATA%\Cky` on Windows and `~/Library/Application Support/Cky` on a Mac.
+Asking before it sends, buys or deletes something can't be turned off here, and the keys that stop it can't be turned off either. (On a Mac they need [its permissions](#start-it) first.) The settings are kept in `settings.json`, `look.json` and `taught.json`, in `%APPDATA%\Cky` on Windows and `~/Library/Application Support/Cky` on a Mac.
 
 ## More
 
