@@ -14,7 +14,10 @@ from .ear import Microphone
 RATE, BLOCK = 16000, 480  # 30 ms blocks
 # Showing the recogniser typical commands steers it away from sound-alikes such as "scroll out".
 EXAMPLES = ("Scroll down. Open Notepad. Click Save. Press Enter. New tab. Turn the volume up. "
-            "Type hello world. Stop.")
+            "Type hello world. Start dictating. Stop.")
+# The same for dictation. The words before come after it.
+DICTATING = "New line. New paragraph. Scratch that. Stop dictating."
+DICTATION_PAUSE_MS = 700  # people stop to think, and a sentence is heard better in one piece
 # Things Whisper tends to write when it hears only noise.
 NOISE_TEXT = {"", "you", "thank you", "thanks for watching", "bye", "thank you for watching"}
 
@@ -95,6 +98,8 @@ class PhraseCutter:
 
 
 class Voice:
+    _context = None  # while dictating: gives the words before, which help to hear the next ones right
+
     def __init__(self, settings, on_text, on_state, timings):
         self.settings, self.on_text, self.on_state, self.timings = settings, on_text, on_state, timings
         self.audio, self.on = queue.Queue(), threading.Event()
@@ -110,15 +115,28 @@ class Voice:
         # and repeat words for many seconds, while what the person says next has to wait. Nobody says more than
         # about 8 tokens a second in English. Other languages take up to about twice as many for the same words.
         most = 16 + len(phrase) * (8 if language == "en" else 16) // RATE
-        parts, _ = self._model.transcribe(phrase, beam_size=1, language=language,
-                                          initial_prompt=EXAMPLES if language == "en" else None,
+        prompt = EXAMPLES if language == "en" else None
+        if context := self._context:
+            # With only the words before as a hint, "scratch that" was heard as "crash now" and typed.
+            prompt = f"{DICTATING} {context() or 'Hello, how are you?'}" if language == "en" else context() or None
+        parts, _ = self._model.transcribe(phrase, beam_size=1, language=language, initial_prompt=prompt,
                                           condition_on_previous_text=False, without_timestamps=True,
                                           temperature=0, max_new_tokens=most)
+        parts = list(parts)
         text = " ".join(p.text.strip() for p in parts if p.no_speech_prob < 0.6 and p.compression_ratio < 2.4).strip()
         plain = re.sub(r"[^\w ]", "", text.lower()).strip()
         if language != "en" and plain in STOPS:
             return "Stop"
+        if context and plain and all(p.no_speech_prob < 0.45 and p.avg_logprob > -0.5 for p in parts):
+            return text  # a letter does say "thank you"
         return "" if plain in NOISE_TEXT else text
+
+    def dictate(self, context=None):
+        """context() gives what was dictated so far. Pauses may be longer then. Without it, back to commands."""
+        self._context = context
+
+    def _pause_ms(self) -> int:
+        return max(DICTATION_PAUSE_MS, self.settings.pause_ms) if self._context else self.settings.pause_ms
 
     def set_on(self, on: bool):
         if on == self.on.is_set():
@@ -184,7 +202,7 @@ class Voice:
         self._loaded.set()
         if self.on.is_set() and self._began:
             self.on_state("listening", "")
-        cutter = PhraseCutter(self.settings.pause_ms)
+        cutter = PhraseCutter(self._pause_ms())
         last_heard, draft, silent = time.monotonic(), None, 0
         while True:
             try:
@@ -208,8 +226,9 @@ class Voice:
                     self.on_state("problem", f"That speech model could not load, so I keep using the one from before: {e}")
                 block = None
             if block is None:
-                cutter, draft = PhraseCutter(self.settings.pause_ms), None
+                cutter, draft = PhraseCutter(self._pause_ms()), None
                 continue
+            cutter.pause = max(1, round(self._pause_ms() / 30))  # longer while dictating, without losing what is being said
             phrase = cutter.feed(block)
             if (early := cutter.draft()) is not None:
                 started = time.perf_counter()

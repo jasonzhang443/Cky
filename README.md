@@ -70,6 +70,7 @@ Open a web page and try these one at a time:
 | "Open Notepad" or "Open Notes" | The app opens. |
 | "Type hello from Cky" | It types into the front window. |
 | "Press Control B" (Command B on a Mac) | It presses the keys. |
+| "Start dictating" | It types everything you say, with "new line", "new paragraph" and "scratch that", until you say "stop dictating". It never presses Enter. Your next request to Claude comes with what you dictated, so "make that friendlier" works. |
 | "Undo that" | It takes back the last thing Cky did, for up to two minutes. |
 | "Again" | It repeats the last command. |
 

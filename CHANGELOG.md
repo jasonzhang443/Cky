@@ -2,6 +2,13 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.7.0
+- Dictation: say "start dictating", and Cky types what you say wherever your cursor is, until you say "stop dictating". "New line", "new paragraph" and "scratch that" work as you go. It runs on your computer without Claude. It never presses Enter, so it won't send a message by itself: a new line is Shift+Enter.
+- "Scratch that" only deletes what Cky just typed, and does nothing if you typed or clicked since.
+- After dictating, you can go on with "make that friendlier" or "translate it": Claude gets the dictated text with your next request.
+- The bar says "Opening Cky…" until the screen has been read for the first time, and then "Ready".
+- The dictation commands are in English only for now. "Stop" ends it in every supported language.
+
 ## 0.6.4
 - Mac: an API key below its label is also taken out of the text when macOS misreads the label, for example with Cyrillic letters that look like "API". Those letters are now turned into Latin ones, unless one of your languages is written in Cyrillic.
 - Mac: if Apple's text reader isn't ready soon after the start, the bar says that reading the screen can be slower for the first minutes.

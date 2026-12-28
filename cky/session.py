@@ -1,8 +1,10 @@
 """Decides what happens with each phrase: stop, answer an approval, run locally, or ask the model."""
 import threading
 import time
+from contextlib import contextmanager
 
 from . import commands
+from .dictation import HOW, Dictation, asks_to_start
 from .hands import Stopped
 
 
@@ -17,6 +19,8 @@ class Session:
         self._back, self._back_at = None, 0.0  # what "undo that" takes back: steps, "taught" or "model"
         self._acts = 0
         self.pictures = lambda on: None  # switches pictures for Claude on or off
+        self.dictation = None            # while what is said gets typed
+        self.on_dictation = lambda on: None  # tells the microphone
         self.brain = None
         self.is_busy = False
         self._lock = threading.RLock()
@@ -33,6 +37,8 @@ class Session:
 
     # Input from the person
     def heard(self, text: str):
+        if (dictation := self.dictation) and not self._awaiting:
+            return dictation.heard(text)
         with self._lock:
             if self._join_timer:
                 self._join_timer.cancel()
@@ -64,6 +70,9 @@ class Session:
                 return self.answer(False)
         if said in commands.STOP:
             return self.stop("Stopped.")
+        self.end_dictation()  # this was typed into our own bar, so it is a request
+        if asks_to_start(text) and not self._awaiting:
+            return self.start_dictation(text)
         if self.change_look(text) or self.learn(text):
             return
         self.ui.said(text)
@@ -104,6 +113,42 @@ class Session:
         self.brain.ask(note + text)
         if self._awaiting and said.split()[:1] and said.split()[0] in commands.CHANGES:
             self.answer(False)  # after passing it on, so the model gets the refusal and the new words together
+
+    # Dictation
+    def start_dictation(self, text: str):
+        self.ui.said(text)
+        if self.working:
+            return self.ui.reply("I'm still working. Say “stop” first, or ask again when I'm done.")
+        self._last = self._back = None
+        self.dictation = Dictation(self)
+        self.on_dictation(True)
+        self.ui.status(HOW)
+
+    def end_dictation(self):
+        dictation, self.dictation = self.dictation, None
+        if dictation:
+            self.on_dictation(False)
+            dictation.close()
+
+    def dictated(self, text: str):
+        """It has ended, and everything is typed."""
+        if text.strip():
+            # So that "make that friendlier" is clear to Claude.
+            self._did_locally = [*self._did_locally[-9:], f"typed what the user dictated: “{text.strip()[-1500:]}”"]
+        if not self.runner.hands.stop.is_set() and not self.dictation:
+            words = len(text.split())
+            self.ui.reply(f"No longer dictating. I typed {words} word{'' if words == 1 else 's'}." if words else "No longer dictating.")
+
+    @contextmanager
+    def acting(self):
+        """While this lasts, the person's own typing stops us."""
+        with self._lock:
+            self._local += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._local -= 1
 
     def _take_back(self):
         """What the app itself did last, if that was a moment ago. Only once: after that, undo is the app's own in front."""
@@ -195,6 +240,7 @@ class Session:
 
     def stop(self, why: str):
         self.runner.hands.halt()
+        self.end_dictation()
         self.runner.clear_approval()
         with self._lock:
             self._pending = ""
@@ -212,6 +258,8 @@ class Session:
         self.ui.reply(why)
 
     def takeover(self):
+        if (dictation := self.dictation) and not self.working:
+            dictation.touched()
         if self.working and not self._awaiting and not self.runner.hands.stop.is_set():
             self.stop("I paused so that we don't both type. Say “continue” when you want me to carry on."
                       if self.is_busy and self.runner.hands.pointer is not None else "You have control. Say “continue” when you want me to carry on." if self.is_busy

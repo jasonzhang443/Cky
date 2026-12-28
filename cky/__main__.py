@@ -12,6 +12,7 @@ from . import brain as brains
 from .addon import AddonBrain
 from .apps import Apps, keep_consoles_hidden
 from .config import Settings, Timings, data_dir, host_app, key_names
+from .dictation import HOW
 from .eye import make_eye
 from .focus import Focus
 from .hands import Hands, Watcher
@@ -156,6 +157,15 @@ def main() -> int:
     def toggle_mic():
         voice.set_on(not voice.on.is_set())
 
+    def dictate(on):
+        dictation = session.dictation
+        voice.dictate((lambda: dictation.before) if on and dictation else None)
+        if on:
+            voice.set_on(True)
+
+    session.on_dictation = ui.dictate.emit
+    ui.dictate.connect(dictate)
+
     def voice_state(state, detail):
         if state == "lost":
             voice.lost()
@@ -165,6 +175,10 @@ def main() -> int:
                 voice.set_on(False)
             return
         bar.set_voice(state, detail)
+        if session.dictation and state == "listening":
+            bar.show_status(HOW)
+        elif session.dictation and state in ("off", "error"):
+            session.end_dictation()
 
     def hotkey():
         # The same keys start a session and stop it.
@@ -305,12 +319,27 @@ def main() -> int:
     watcher.start()
     eye.start()
     eye.on.set()
-    bar.show_word("ready", f" (press {key_names(settings.hotkey)} to talk)")
-    if sys.platform == "darwin":
-        def getting_ready():
-            if not (getattr(eye._reader, "ready", True) or session.working):
-                ui.status.emit("Ready. Reading the screen can be slower for the first minutes, while macOS prepares its text reader.")
-        QTimer.singleShot(8000, getting_ready)
+    opening = f"Opening {NAME}…"
+    bar.show_status(opening)
+    opened = time.monotonic()
+
+    def first_look():
+        """Ready means that the text on the screen has been read, which takes some seconds after a start."""
+        if not eye.read_up_to and time.monotonic() - opened < 30:
+            return
+        first.stop()
+        if bar.message.text() != opening:
+            return  # there is something more important on the bar by now
+        bar.show_word("ready", f" (press {key_names(settings.hotkey)} to talk)")
+        if sys.platform == "darwin":
+            QTimer.singleShot(8000, getting_ready)
+
+    def getting_ready():
+        if not (getattr(eye._reader, "ready", True) or session.working):
+            ui.status.emit("Ready. Reading the screen can be slower for the first minutes, while macOS prepares its text reader.")
+
+    first = QTimer(interval=100, timeout=first_look)
+    first.start()
     if settings.listen_at_start:
         voice.set_on(True)
 

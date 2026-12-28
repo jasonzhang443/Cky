@@ -65,3 +65,40 @@ def test_microphone_to_text_delay():
         delays.append(round((at - began - 0.5 - len(words) / RATE) * 1000))
     print("ms from last word to text", delays)
     assert max(delays) < 1500
+
+
+def test_dictation_from_speech():
+    """One stream of speech at real speed: the commands around it, and a letter with pauses to think."""
+    from cky.runner import Runner
+    from cky.session import Session
+    from tests.test_dictation import Page
+    from tests.test_logic import FakeApps, FakeBrain, FakeEye, FakeHands, FakeUi
+
+    class T:
+        add = staticmethod(lambda *a: 0.0)
+    ses = Session(Runner(FakeEye(), FakeHands(), FakeApps()), FakeUi(), T)
+    ses.brain, ses.runner.hands.pointer = FakeBrain(), None
+    heard = []
+    v = Voice(Settings(), lambda t: (heard.append(t), ses.heard(t)), lambda *a: None, T)
+    ses.on_dictation = lambda on: v.dictate((lambda: ses.dictation.before if ses.dictation else "") if on else None)
+    assert v._loaded.wait(40)
+    v.on.set()
+    noise = np.random.default_rng(0).normal(0, 0.001, RATE * 4).astype("f4")
+    parts = [("Start dictating.", .5), ("Hello Maria,", 1), ("New paragraph.", 1), ("Thank you for the flowers.", 1),
+             ("They arrived on Monday,", .5), ("and they look wonderful.", 1), ("This sentence is wrong.", 1), ("Scratch that.", 1),
+             ("Thank you.", 1), ("Stop dictating.", 2)]
+    sound = np.concatenate([noise[:RATE]] + [x for t, gap in parts for x in (speak(t), noise[:int(RATE * gap)])])
+    began = time.perf_counter()
+    for n, i in enumerate(range(0, len(sound) - BLOCK, BLOCK)):
+        time.sleep(max(0, began + n * BLOCK / RATE - time.perf_counter()))
+        v.audio.put(sound[i:i + BLOCK])
+    end = time.monotonic() + 5
+    while ses.dictation and time.monotonic() < end:
+        time.sleep(0.05)
+    time.sleep(0.2)
+    text = Page(ses.runner.hands).text
+    print("heard", heard, "typed", repr(text))
+    assert ses.dictation is None and not ses.brain.asked
+    words = commands.plain(text)
+    assert text.startswith("Hello, M") and "\n\n" in text and "wrong" not in text
+    assert "thank you for the flowers" in words and "look wonderful" in words and words.endswith("thank you")

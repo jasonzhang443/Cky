@@ -16,6 +16,7 @@ screen -----> eye.py          +------> brain.py (Claude) -> steps.py -> runner.p
 - **Hands** (`runner.py`, `hands.py`): carries the steps out, waits until the screen is still, and reports what changed. A stop ends the work between two key presses.
 - **Pointer** (`mac_pointer.py`, `windows_pointer.py`, `motion.py`, `pointer_art.py`): Cky's own pointer is a picture that lets clicks through. Presses on buttons, links and fields go straight to the app under it. For anything the app doesn't take that way, such as most drags, Cky moves the system pointer there for an instant and puts it back. `motion.py` bends the path and slows it down at the end, as a hand would. `linux_pointer.py` only draws the picture, for tests and videos.
 - **Look** (`look.py`): understands requests such as "make your cursor a star" and works out readable colors. A change is applied to the running app at once and saved.
+- **Dictation** (`dictation.py`): types each phrase in turn, without Claude. The recognizer gets the words before as a hint.
 - **Teaching** (`taught.py`): your phrases and things to remember, in `taught.json`.
 - **Account** (`account.py`): keeps the API key.
 - **Add-on** (`addon.py`): passes requests to a Claude Code that you run yourself, in place of `brain.py`. See its [setup page](../addon/README.md).
