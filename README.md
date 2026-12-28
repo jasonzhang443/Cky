@@ -30,6 +30,12 @@ Photos, charts, a whole page. Just ask. Say "speak your answers" to hear them ou
 
 <img src="docs/media/watch.gif" width="100%" alt="Cky watches a harbor camera and says when a sailing boat comes in">
 
+### Click by number
+
+Say "show numbers on everything", then the number you want. Handy for buttons without a name.
+
+<img src="docs/media/numbers.gif" width="100%" alt="Small numbers appear on a page, and saying number 12 opens the Pine hill climb">
+
 ### Talk instead of typing
 
 Say "new line" or "scratch that" as you go.

@@ -44,6 +44,7 @@ SCENES = {
         ("Book the lighthouse trail for two people on Saturday.", 11.5), ("Approve.", 8.0)]),
     "pictures": ("pictures.html", [("What's in this photo?", 7.5), ("Which month was the busiest?", 5.5)]),
     "watch": ("camera.html?6", [("Tell me when you see a boat.", 10.0)]),
+    "numbers": ("index.html", [("Show numbers on everything.", 3.0), ("Click number twelve.", 3.0)]),
     "dictate": ("notes.html", [
         ("Start dictating.", 1.8), ("Dinner is on Friday at seven.", 2.2), ("New line.", 1.6), ("Please bring a dessert.", 2.4),
         ("Scratch that.", 2.0), ("Please bring a friend.", 2.4), ("Stop dictating.", 2.4)]),
