@@ -52,16 +52,23 @@ Talk, and Cky types. "New line" and "scratch that" work as you go.
 
 ![Cky types dictated sentences into a note, starts a new line, takes one sentence back and types another](docs/media/dictate.gif)
 
-<table>
-<tr>
-<td width="50%" valign="top"><h3>Teach it your own phrases</h3>One phrase can do several things.<br><br><img src="docs/media/teach.gif" alt="After learning what good morning means, Cky turns on the kitchen lights and the coffee machine on a demo page"></td>
-<td width="50%" valign="top"><h3>Take it back</h3>"Undo that" reverses what Cky just did.<br><br><img src="docs/media/undo.gif" alt="Cky types packing list, makes it bold and undoes that"></td>
-</tr>
-<tr>
-<td width="50%" valign="top"><h3>Restyle the pointer by voice</h3>Shape, color, texture and size change while you watch.<br><br><img src="docs/media/pointer.gif" alt="Voice commands turn Cky's dot into a star and a heart, with new colors and sparkles"></td>
-<td width="50%" valign="top"><h3>Make the bar your own</h3>Dark, colorful, see-through, large or small.<br><br><img src="docs/media/bar.gif" alt="Voice commands make Cky's bar dark, green, see-through and solid"></td>
-</tr>
-</table>
+### Teach it a phrase, or take something back
+
+Say what a phrase should do, and it can do several things at once. "Undo that" reverses what Cky just did.
+
+<p align="center">
+<img src="docs/media/teach.gif" width="410" alt="After learning what good morning means, Cky turns on the kitchen lights and the coffee machine on a demo page">
+<img src="docs/media/undo.gif" width="410" alt="Cky types packing list, makes it bold and undoes that">
+</p>
+
+### Make it yours
+
+Say how the pointer and the bar should look, and they change while you watch.
+
+<p align="center">
+<img src="docs/media/pointer.gif" width="410" alt="Voice commands turn Cky's dot into a star and a heart, with new colors and sparkles">
+<img src="docs/media/bar.gif" width="410" alt="Voice commands make Cky's bar dark, green, see-through and solid">
+</p>
 
 ![Twelve of Cky's pointers, among them a dot, an arrow, a star, a striped triangle and a sparkly heart](docs/media/pointers.png)
 
