@@ -9,7 +9,7 @@ Cky does not sign you in, and never sees your account. You install Claude Code f
 ## Set it up once
 
 1. [Install Claude Code](https://code.claude.com/docs/en/setup), run `claude` in a terminal and sign in.
-2. Start Cky once, as described in [Start it](../README.md#start-it), and give it the permissions it asks for. The first start also sets up the `.venv` folder that the commands below use.
+2. Start Cky once, as described in [Get started](../README.md#get-started), and give it the permissions it asks for. The first start also sets up the `.venv` folder that the commands below use.
 
 ## Start it
 

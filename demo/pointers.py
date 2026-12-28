@@ -28,10 +28,10 @@ CELL, TALL, SCALE = 200, 190, 2.4
 def main(out: str):
     app = QApplication(sys.argv)  # noqa: F841
     sheet = QPixmap(CELL * len(ROWS[0]), TALL * len(ROWS))
-    sheet.fill(QColor("#fcfcfd"))
+    sheet.fill(Qt.GlobalColor.transparent)  # for light and dark pages
     p = QPainter(sheet)
-    p.setFont(QFont("DejaVu Sans", 11))
-    p.setPen(QColor("#33343c"))
+    p.setFont(QFont("Inter", 12))
+    p.setPen(QColor("#8b86a0"))
     for r, row in enumerate(ROWS):
         for c, (name, look) in enumerate(row):
             s = skin(Look(**look), False)

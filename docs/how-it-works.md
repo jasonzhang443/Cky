@@ -1,5 +1,25 @@
 # How it works
 
+```mermaid
+flowchart LR
+    mic([Your voice]) --> ears["Speech to text<br>on your computer"]
+    screen([Your screen]) --> eyes["Screen reader<br>on your computer"]
+    ears --> choose{"Simple<br>command?"}
+    choose -- yes --> hands["Pointer and keyboard"]
+    choose -- no --> claude["Claude"]
+    eyes -- "text list, and pictures<br>of what words can't describe" --> claude
+    claude -- "steps" --> hands
+    hands -- "what changed" --> claude
+```
+
+1. **It listens.** Whisper turns each phrase into text on your computer.
+2. **It reads the screen.** Cky looks at the live screen up to 30 times a second, but reads only the lines that changed. The result is a list such as "button Save, here". On Mac and Windows it also asks the system for the names of buttons and fields.
+3. **It decides.** "Stop" always comes first. If the whole sentence is a simple command, it runs at once, without AI. Everything else goes to Claude, with the text list. Photos, charts, drawings, video and things that move go along as small pictures, if you allow it.
+4. **It acts.** Cky's pointer moves in a slight curve, as a hand would, while yours is meant to stay free. Where an app only answers to the real pointer, Cky borrows it for an instant and puts it back.
+5. **It checks.** Cky waits until the screen is still, and tells Claude what changed, so that Claude can go on or say it's done.
+
+## Part by part
+
 ```
 microphone -> voice.py -> session.py -> commands.py (simple commands) ----+
                               |                                           v

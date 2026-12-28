@@ -1,0 +1,22 @@
+# What has been tested, and the limits
+
+Cky is in beta. This page says what we have seen working, where, and what nobody has tried yet.
+
+## What has been tested
+
+| | Tested | Not tested |
+| --- | --- | --- |
+| **Mac** | On one M1 MacBook Air. Version 0.1.19 passed its self-test for clicking, typing, scrolling and reading the screen, and half of its clicks landed within 105 ms of the command. Early 0.6 versions, with the real Claude (Opus 5.6 and low thinking, not today's standard Sonnet 5.6) on made-up test pages: it described a photo, read a chart, followed a moving ball, noticed a new scene in a video after 1.6 to 2.0 s, and got labeled passwords only as "(hidden)". | The fix for a freeze when the microphone is turned off, with a real microphone. Dragging the bar. Whether your own pointer always stays free: two checks of that failed in 0.1.19, and the fixes have not been tested since. |
+| **Windows** | Version 0.7.2 on one of GitHub's test machines with Windows Server 2025. It installed, opened and passed its self-test for clicking, typing, scrolling and reading the screen. Cky's own pointer did all 12 presses without borrowing the system's, and half of the clicks landed within 119 ms of the command. | An everyday Windows PC. A microphone on Windows. Removing Cky while it is open: that failed in 0.7.2, and 0.7.3 has a fix that is being tested. |
+| **Linux** | The automatic tests pass on a virtual desktop. | Linux is not a supported system: apps can't be opened by name. |
+| **Claude** | The connection, against a stand-in for Claude, and with the real Claude on the Mac above. The add-on on Linux, with the real Claude Code and a stand-in for Claude. Pictures of the screen, and blanking out labeled password fields, on Linux with a stand-in for Claude, and on the Mac above with the real Claude. | Pictures on a Windows PC, and in everyday apps. The API key route with a real key. The add-on with a real Claude account, on a Mac or on a Windows PC. |
+
+To test your own computer, double-click `Test Cky.bat`, or run `Test Cky.command` the way you start the app. It takes about a minute, works only in its own practice window, and saves `check-report.txt` with timings and nothing from your screen. Reports are welcome as [issues](../../../issues).
+
+## Limits
+
+- Simple commands work by words, so they can't find a photo, a drawing or an icon without a name. Claude can look at those if you allow pictures. It gets single frames, not smooth video, so it can miss fast movement.
+- It watches one display at a time, the one with the front window.
+- Speech is made for English. You can choose one of 14 other languages in the settings, but that has not been tested with real speech, and there only "stop" is understood without Claude.
+- It does mishear. With synthetic voices, 5 of 20 short commands had a wrong word in one test.
+- An AI that works your computer can make mistakes, and text on a web page can try to mislead it. Watch what it does, and don't leave it alone with anything important.

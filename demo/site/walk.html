@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Walk - Bayside Walks</title><link rel="stylesheet" href="style.css">
+<style>.big .art{height:190px;border-radius:20px}.row{display:flex;gap:14px;margin:10px 0 22px}.pick{background:#fff;color:#1b1830;border:1.5px solid #cfc9e4}.pick.on{background:#ece5ff;border-color:#6b3df0;color:#4a1fd0}
+.two{display:grid;grid-template-columns:1fr 1fr 1fr;gap:34px;align-items:end;margin-top:20px}h3{margin:0;font-size:16px;color:#68638a}h1{margin:20px 0 0}#ok{display:none;background:#def5ea;border-radius:18px;padding:22px 26px;font-size:24px;font-weight:600;margin-top:22px}</style>
+<header><b>Bayside Walks</b><a href="index.html">Home</a><a href="contact.html">Contact</a></header>
+<main><div class="big" id="art"></div><h1 id="h"></h1><div class="two" id="form"><div><h3>Day</h3><div class="row"><button class="pick">Friday</button><button class="pick">Saturday</button></div></div>
+<div><h3>Group</h3><div class="row"><button class="pick">Just me</button><button class="pick">Two people</button></div></div><div><div class="row"><button id="book">Book it</button></div></div></div><div id="ok"></div></main>
+<script src="walks.js"></script><script>
+const n = +location.search.slice(1) || 0;
+document.getElementById("art").innerHTML = art(n); document.getElementById("h").textContent = WALKS[n][0];
+for (const b of document.querySelectorAll(".pick")) b.onclick = () => { for (const o of b.parentNode.children) o.classList.toggle("on", o === b); };
+document.getElementById("book").onclick = () => { const [day, group] = [...document.querySelectorAll(".pick.on")].map(b => b.textContent);
+  document.getElementById("form").style.display = "none"; const ok = document.getElementById("ok"); ok.style.display = "block";
+  ok.textContent = `You're booked. See you on ${day}!`; };
+</script>

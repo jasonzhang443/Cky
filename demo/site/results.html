@@ -1,16 +1,9 @@
-<!doctype html><meta charset="utf-8"><title>Search - Bayside Walks</title><link rel="stylesheet" href="style.css"><header><b>Bayside Walks</b><a href="index.html">All walks</a><a href="contact.html">Contact</a></header><main><h1 id="h"></h1><div id="r"></div></main>
-<script>
-const q = new URLSearchParams(location.search).get("q") || "";
+<!doctype html><meta charset="utf-8"><title>Search - Bayside Walks</title><link rel="stylesheet" href="style.css">
+<header><b>Bayside Walks</b><a href="index.html">Home</a><a href="contact.html">Contact</a></header>
+<main><h1 id="h"></h1><div class="cards" id="all"></div></main>
+<script src="walks.js"></script><script>
+const q = (new URLSearchParams(location.search).get("q") || "").replace(/[.\s]+$/, "");
 document.getElementById("h").textContent = "Results for " + q;
-{
-  const walks = [["Harbor loop", "4 km", "Flat path past the old boats and the fish market. Good with a stroller."], ["Lighthouse trail", "7 km", "Along the cliffs to the lighthouse. Windy, with benches on the way."], ["Pine hill climb", "5 km", "Steep at first, then a wide view of the bay."], ["River meadow walk", "6 km", "Follow the river to the stone bridge. Muddy after rain."], ["Castle steps", "3 km", "Three hundred steps, a small museum and a cafe."], ["Night market stroll", "2 km", "Short and flat, best after seven in the evening."], ["Seal bay path", "8 km", "Quiet beach at the far end. Keep your distance from the seals."], ["Old railway line", "11 km", "Wide gravel path with two tunnels. Bring a light."]];
-  for (const [name, km, about] of walks.filter(w => w.join(" ").toLowerCase().includes(q.toLowerCase()))) {
-    const card = document.createElement("div"); card.className = "card";
-    const title = document.createElement("h2"); title.textContent = name;
-    const book = document.createElement("button"); book.textContent = "Reserve a spot";
-    book.onclick = () => { card.className = "card ok"; book.replaceWith("You're on the list for Saturday."); };
-    card.append(title, km + ". " + about + " ", document.createElement("br"), book);
-    document.getElementById("r").append(card);
-  }
-}
+document.getElementById("all").innerHTML = WALKS.map(([name, km, about], n) => (name + about).toLowerCase().includes(q.toLowerCase()) ?
+  `<a class="card" href="walk.html?${n}">${art(n)}<div><h2>${name}</h2><p>${km} km. ${about}</p></div></a>` : "").join("");
 </script>

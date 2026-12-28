@@ -1,0 +1,114 @@
+# Guide
+
+Everything Cky can do, step by step. New here? [Install it first](../README.md#get-started).
+
+Steps 1 to 5 work without Claude and without an account.
+
+## 1. Say hello
+
+Press **Ctrl + Alt + Space** (Control + Option + Space on a Mac). The bar appears and says "Listening". Say:
+
+> "What can you do?"
+
+The bar shows what it heard and a few examples. Press the same keys again to stop listening. If you'd rather not speak, type in the bar.
+
+## 2. Give it something to do
+
+Open a web page and try these one at a time:
+
+| Say | What happens |
+| --- | --- |
+| "Scroll down" | The page scrolls. |
+| "Click Contact" | Cky's dot glides to the word Contact and clicks it. Use any word you can see. |
+| "Go back" | The browser goes back. |
+| "Open Notepad" or "Open Notes" | The app opens. |
+| "Type hello from Cky" | It types into the front window. |
+| "Press Control B" (Command B on a Mac) | It presses the keys. |
+| "Start dictating" | It types everything you say, with "new line", "new paragraph" and "scratch that", until you say "stop dictating". "New line" can still send in some places, such as a search box or form on a web page on Windows. Slack, Discord and Messages are untested, so try it there first with something harmless. Your next request to Claude comes with what you dictated, so "make that friendlier" works. |
+| "Undo that" | It takes back the last thing Cky did, for up to two minutes. |
+| "Again" | It repeats the last command. |
+
+## 3. Stop it
+
+Learn this before you hand it bigger tasks. Any of these stops Cky at once:
+
+- Press **Escape twice**. On a Mac this needs [the permissions](mac-permissions.md) first.
+- Say **"stop"**.
+- Press **Stop** in the bar.
+
+If you type in another app while Cky works, it pauses. Say "continue" when it may carry on.
+
+## 4. Make the pointer yours
+
+Cky's pointer is a flat orange dot with a purple edge. Ask for another one and it changes while you watch:
+
+![Twelve pointers: dot, arrow, ring, diamond, star, heart, striped triangle, blue drop, feathered arrow, checked circle, sparkly heart and wavy green star](media/pointers.png)
+
+| To change | Say something like |
+| --- | --- |
+| Shape | "Make your cursor a star", or an arrow, a ring, a diamond, a heart, a triangle, a drop |
+| Color | "Make your cursor blue with pink highlights" |
+| Texture | "Give your cursor stripes", or dots, sparkles, waves, checks, grain, feathers |
+| Outline | "Give your cursor a white outline" |
+| Size | "Make your cursor bigger" |
+| Click effect | "Change your click effect to sparks" |
+| Back to the dot | "Make your cursor normal" |
+
+Prefer clicking? Say "open your settings" and choose [Pointer](#settings).
+
+"**Your** cursor" is Cky's. "**My** cursor" is yours, and Cky never changes how that looks.
+
+The bar changes the same way:
+
+- "Make yourself bigger", "Cky, dark mode", "make your highlights green"
+- "Make yourself 80% transparent". Only the background fades, down to 7%. Text and buttons stay solid, and a question that needs your OK always gets a solid background.
+- "Make yourself compact", "move yourself to the bottom left", or drag the bar anywhere, on any screen.
+- "Change your text to What next?"
+
+After a change you can just say "bigger", "undo that" or "make yourself normal". Everything stays that way after a restart. Stop, Approve and Don't do it always keep their words and stay on screen.
+
+## 5. Teach it
+
+> "When I say good morning, open Slack and open Chrome."
+
+From then on, "good morning" does that. You can also tell it things to remember, which Claude gets with your requests:
+
+> "Remember that my manager is Priya."
+
+Ask "what have you learned?" to see the list, and say "forget good morning" or "forget everything I taught you" to remove things. This is kept on your computer. Cky won't keep anything that looks like a password or card number, and a taught phrase can't replace "stop" or "approve".
+
+## 6. Hand it a whole task
+
+Connect Claude first ([how](#connect-claude)). Then say what you want instead of each step:
+
+> "Find the cheapest flight to Tokyo in May."
+
+The first time there is something that words can't describe, Cky asks whether Claude may see parts of your screen as pictures ([what that means](privacy.md)). It works either way.
+
+Cky works through the screens and tells you when it's done. Keep talking to add to the request or correct it, or say "undo that" afterwards to have Claude reverse it. Looser wishes about its look, such as "look like a sunset", go to Claude too.
+
+When Claude wants to send, buy, permanently delete or install something, it is told to ask you first. The bar shows the question. Say "approve" or "no", or press a button. Key combinations that can send or permanently delete are also blocked in code until you approve.
+
+## Connect Claude
+
+You need this only for whole tasks. There are two ways:
+
+**With an API key.** Press **Connect Claude** and paste your own [Anthropic API key](https://platform.claude.com/keys/api-keys). **Anthropic bills API use to you, per use.** Cky uses Claude Sonnet 5.6 with low thinking unless you choose something else in the settings. Each request includes a text list of your screen, and pictures if you allow them, so long tasks cost more. In our test with Opus 5.6, a page with a photo, a chart and a drawing added about 560 tokens, and a picture of the whole display adds up to about 1,700. The key is kept in the Mac's keychain, or encrypted for your account on Windows. Not tested with a real key yet.
+
+**With your own Claude Code (experimental).** If you already use Claude Code, an add-on lets it do the thinking, so you don't need an API key. Not tested yet with a real Claude account, or on a real Mac or Windows PC. [Set up the add-on](../addon/README.md)
+
+Cky runs Claude Code, through Anthropic's Agent SDK, to talk to Claude.
+
+## Settings
+
+Click the gear on the bar, or say "open your settings". Changes count at once, except where it says "from the next start".
+
+![The settings window changes the pointer to a striped blue star, live](media/settings.gif)
+
+- **Look** and **Pointer**: everything you can also ask for by voice.
+- **Voice**: microphone, language, how exact the speech recognition is, how long a pause ends a phrase, and when listening starts and ends.
+- **Claude**: the model, how much it thinks, whether it may see pictures, and your account. Of a saved key, only the last four letters are ever shown.
+- **Keys and start**: the keys that start listening and stop the work, opening Cky when you sign in to your computer, its own pointer, and how often it looks at the screen.
+- **Taught**: your phrases and what it remembers.
+
+Asking before it sends, buys or deletes something can't be turned off here, and the keys that stop it can't be turned off either. (On a Mac they need [its permissions](mac-permissions.md) first.) The settings are kept in `settings.json`, `look.json` and `taught.json`, in `%APPDATA%\Cky` on Windows and `~/Library/Application Support/Cky` on a Mac.

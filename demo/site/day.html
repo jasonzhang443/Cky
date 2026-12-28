@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>Home</title><link rel="stylesheet" href="style.css">
+<style>body{transition:background .5s}.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.tile{height:210px;border-radius:24px;background:#fff;box-shadow:0 1px 2px #1b183014,0 8px 24px #1b18300f;padding:24px;display:flex;flex-direction:column;justify-content:space-between;font-weight:600;font-size:24px;transition:.4s;cursor:pointer}
+.tile i{width:56px;height:56px;border-radius:50%;background:#e9e5f6;transition:.4s}.tile.on{color:#fff}.tile.on i{background:#fff}.tile:nth-child(1).on{background:#f0a52a}.tile:nth-child(2).on{background:#6b3df0}.tile:nth-child(3).on{background:#e4572e}</style>
+<header><b>My home</b></header><main><h1>Good to see you</h1><div class="tiles"><div class="tile"><i></i>Kitchen lights</div><div class="tile"><i></i>Radio</div><div class="tile"><i></i>Coffee machine</div></div></main>
+<script>for (const t of document.querySelectorAll(".tile")) t.onclick = () => t.classList.toggle("on");</script>

@@ -1,3 +1,11 @@
-body{margin:0;font:18px/1.6 Inter,Segoe UI,Arial,sans-serif;color:#1d2b3a;background:#fff}header{background:#123b52;color:#fff;padding:22px 60px;display:flex;gap:36px;align-items:center}
-header b{font-size:26px}header a{color:#fff;text-decoration:none}main{max-width:900px;margin:30px 60px}input{font:18px Arial;padding:10px 14px;width:380px;border:1px solid #9ab;border-radius:8px}
-button{font:18px Arial;padding:10px 20px;border:0;border-radius:8px;background:#d9572b;color:#fff;margin-left:10px}.card{border:1px solid #d5dde3;border-radius:12px;padding:18px 24px;margin:18px 0}h1{font-size:36px}h2{margin:0 0 6px}.ok{background:#e3f4ec;border-color:#8cc9ab}
+*{box-sizing:border-box}body{margin:0;font:18px/1.5 Inter,"Segoe UI",system-ui,sans-serif;color:#1b1830;background:#fbfaff}
+header{display:flex;gap:30px;align-items:center;padding:18px 48px;background:#fff;border-bottom:1px solid #ece9f6;position:sticky;top:0}
+header b{font-size:22px;margin-right:22px}header a{color:#4a4566;text-decoration:none;font-weight:500}
+main{max-width:1060px;margin:0 auto;padding:34px 48px 160px}h1{font-size:42px;line-height:1.15;letter-spacing:-.02em;margin:0 0 22px}h2{font-size:21px;margin:0 0 4px}
+button{font:600 18px Inter,"Segoe UI",sans-serif;padding:13px 24px;border:0;border-radius:12px;background:#6b3df0;color:#fff}
+input{font:18px Inter,"Segoe UI",sans-serif;padding:13px 16px;width:360px;border:1px solid #cfc9e4;border-radius:12px;background:#fff}
+form{display:flex;gap:12px;margin-bottom:28px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.card{border-radius:18px;background:#fff;box-shadow:0 1px 2px #1b183014,0 8px 24px #1b18300f;overflow:hidden;color:inherit;text-decoration:none;display:block}
+.card .art{height:120px;display:block;width:100%}.card div{padding:16px 20px 20px}.card p{margin:0;color:#68638a;font-size:16px}
+::-webkit-scrollbar{width:0;height:0}

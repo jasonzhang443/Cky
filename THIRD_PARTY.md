@@ -29,3 +29,5 @@ They bring further packages of their own. The full list is in `requirements-wind
 ## Videos
 
 The voice is synthetic: [Piper](https://github.com/rhasspy/piper) with its LJSpeech voice, whose training recordings are in the public domain.
+
+The photo of Earth over the Moon in `demo/site` was taken by the crew of Apollo 8 (NASA, AS08-14-2383). NASA does not endorse Cky.

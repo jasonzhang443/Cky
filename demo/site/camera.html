@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>Harbor camera</title><link rel="stylesheet" href="style.css">
+<style>main{padding-top:24px}canvas{width:100%;border-radius:20px;display:block}</style><header><b>Harbor camera</b></header><main><canvas id="c" width="1040" height="500"></canvas></main>
+<script>
+// A drawn video that never rests: waves and clouds. A sailing boat comes in some seconds after filming began, or after the page opened: the number in the address.
+let filmed = 0; setInterval(async () => { const r = await fetch("/filmed"); filmed = r.ok ? +await r.text() : performance.now() / 1000; }, 250);
+const c = document.getElementById("c").getContext("2d"), wait = +location.search.slice(1) || 20, began = performance.now();
+let came = 0;
+function draw(now) {
+  const t = (now - began) / 1000, sky = c.createLinearGradient(0, 0, 0, 300); sky.addColorStop(0, "#8fc7f2"); sky.addColorStop(1, "#ffe3c9"); c.fillStyle = sky; c.fillRect(0, 0, 1040, 500);
+  c.fillStyle = "#fff"; for (let i = 0; i < 4; i++) { const x = (i * 310 + t * 22) % 1300 - 130; for (const [dx, r] of [[0, 26], [34, 36], [72, 24]]) { c.beginPath(); c.arc(x + dx, 78 + i % 2 * 46, r, 0, 7); c.fill(); } }
+  c.fillStyle = "#e9e4f5"; c.fillRect(880, 170, 44, 150); c.fillStyle = "#e4572e"; c.fillRect(880, 205, 44, 30); c.fillRect(874, 150, 56, 22);
+  if (filmed > wait && !came) came = now;
+  const b = came ? (now - came) / 1000 : 0;
+  if (b > 0) { const x = Math.min(430, -120 + b * 260), y = 318 + Math.sin(t * 2) * 5; c.fillStyle = "#fff"; c.beginPath(); c.moveTo(x + 60, y - 170); c.lineTo(x + 60, y - 14); c.lineTo(x - 50, y - 14); c.fill(); c.fillStyle = "#f0713a"; c.beginPath(); c.moveTo(x + 70, y - 150); c.lineTo(x + 70, y - 14); c.lineTo(x + 150, y - 14); c.fill(); c.fillStyle = "#4a2fb0"; c.beginPath(); c.moveTo(x - 70, y - 4); c.lineTo(x + 170, y - 4); c.lineTo(x + 130, y + 40); c.lineTo(x - 36, y + 40); c.fill(); }
+  for (let k = 0; k < 4; k++) { c.fillStyle = ["#5aa9c9", "#4596ba", "#3583a8", "#276f94"][k]; c.beginPath(); c.moveTo(0, 500); for (let x = 0; x <= 1040; x += 10) c.lineTo(x, 330 + k * 42 + Math.sin(x / 60 + t * (1.4 + k * .3) + k) * 8); c.lineTo(1040, 500); c.fill(); }
+  setTimeout(() => requestAnimationFrame(draw), 90);
+}
+requestAnimationFrame(draw);
+</script>
