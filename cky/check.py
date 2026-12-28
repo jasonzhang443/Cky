@@ -389,6 +389,8 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
         else:
             earlier = 0
         clicks, reads, stood_in = [], [], 0
+        for times in eye.took.values():
+            times.clear()
         for _ in range(12):
             began = time.perf_counter()
             r.run([{"do": "click", "target": "Flash"}])
@@ -403,6 +405,9 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
                  f"borrowed {len(borrowed) - before} times")
         note(True, "command to click", f"{statistics.median(clicks):.0f} ms median, {max(clicks):.0f} ms worst")
         note(True, "screen change to text read", f"{statistics.median(reads):.0f} ms median, {max(reads):.0f} ms worst")
+        spent = ", ".join(f"{step} {statistics.median(list(t)) * 1000:.0f} ({max(list(t)) * 1000:.0f})" for step, t in eye.took.items() if t)
+        lines.append(f"      ms for each step, median and worst: {spent}")
+        print(lines[-1], flush=True)
         if sys.platform == "darwin":
             lines.append(f"      text was read by the reader of macOS {len(reads) - stood_in} times, by the slower stand-in {stood_in} times")
             print(lines[-1], flush=True)

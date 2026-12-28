@@ -88,6 +88,7 @@ def voice_here():
 
 class Speaker:
     ECHO_S = 0.4   # sound is still on its way for a moment, longer with wireless headphones
+    PAUSE_S = 0.9  # between the parts of something long, so that "stop" can be heard
     WAIT_S = 10    # how long to wait for the person to finish what they are saying
 
     def __init__(self, voice=None):
@@ -104,13 +105,18 @@ class Speaker:
 
     def say(self, text: str):
         """Says this instead of anything that is still being said."""
-        text = speakable(text)
-        if not text or not self.voice:
+        self.read([text])
+
+    def read(self, parts: list[str], begun=lambda n: None):
+        """Says these one after the other, with a pause to listen in between. begun(n) is told which one comes next, and
+        at the end how many there were."""
+        parts = [speakable(p) for p in parts]
+        if not any(parts) or not self.voice:
             return
         with self._news:
             self._cancel.set()
             self._cancel = threading.Event()
-            self._next = text, self._cancel
+            self._next = parts, begun, self._cancel
             if not self._thread:
                 self._thread = threading.Thread(target=self._work, daemon=True)
                 self._thread.start()
@@ -125,19 +131,30 @@ class Speaker:
         while True:
             with self._news:
                 self._news.wait_for(lambda: self._next)
-                (text, cancelled), self._next = self._next, None
-            end = time.monotonic() + self.WAIT_S
-            while self.hearing() and time.monotonic() < end and not cancelled.wait(0.05):
-                pass
-            if cancelled.is_set() or self.hearing():
-                continue
-            self._talking = True
-            try:
-                self.voice.say(text, cancelled)
-            except NoSound as e:
-                self.on_trouble(f"I can't speak on this computer, because {e}")
-            except Exception as e:  # the errors of Windows' voices have no common type
-                self.on_trouble(f"I can't speak on this computer: {e}")
-            finally:
-                self._quiet_at = time.monotonic() + self.ECHO_S
-                self._talking = False
+                (parts, begun, cancelled), self._next = self._next, None
+            for n, text in enumerate(parts):
+                begun(n)
+                if n and cancelled.wait(self.ECHO_S + self.PAUSE_S) or text and not self._say_one(text, cancelled):
+                    break
+            else:
+                begun(len(parts))
+
+    def _say_one(self, text: str, cancelled: threading.Event) -> bool:
+        """False if nothing more should be said."""
+        end = time.monotonic() + self.WAIT_S
+        while self.hearing() and time.monotonic() < end and not cancelled.wait(0.05):
+            pass
+        if cancelled.is_set() or self.hearing():
+            return False
+        self._talking, failed = True, True
+        try:
+            self.voice.say(text, cancelled)
+            failed = False
+        except NoSound as e:
+            self.on_trouble(f"I can't speak on this computer, because {e}")
+        except Exception as e:  # the errors of Windows' voices have no common type
+            self.on_trouble(f"I can't speak on this computer: {e}")
+        finally:
+            self._quiet_at = time.monotonic() + self.ECHO_S
+            self._talking = False
+        return not cancelled.is_set() and not failed

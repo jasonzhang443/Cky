@@ -28,6 +28,7 @@ class Session:
         self._to_say = self._last_reply = ""
         self.pictures = lambda on: None  # switches pictures for Claude on or off
         self.numbers = None              # numbers on what can be clicked (numbers.py)
+        self.reading = None              # reads the screen out loud (reading.py)
         self.lookout = None              # waits for words on the screen (lookout.py)
         self.shut = False                # true while nothing may be asked at all (guard.py)
         self.dictation = None            # while what is said gets typed
@@ -230,6 +231,10 @@ class Session:
         if self.speaker and said in commands.ALOUD | commands.SILENT | commands.REPEAT:
             self.ui.said(text)
             self._say_or_not(said)
+            return True
+        if self.reading and not self.working and (done := self.reading.said(text)):
+            self.ui.said(text)
+            self.ui.reply(done)
             return True
         if self.numbers and (done := self.numbers.said(text)):
             self.ui.said(text)

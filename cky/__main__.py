@@ -21,6 +21,7 @@ from .hands import Hands, Watcher
 from .look import Looks, skin
 from .lookout import Lookout
 from .numbers import Numbers
+from .reading import Reading
 from .runner import Runner
 from .session import Session
 from .settings_window import SettingsWindow
@@ -164,6 +165,7 @@ def main() -> int:
         ui.failed.emit(f"{text}. I answer on the bar only.")
 
     session.speaker.on_trouble = voiceless
+    session.reading = Reading(eye.scene, session.speaker, lambda: tuple(hands.mouse.position), session.numbers)
     voice.deafened = lambda: session.speaker.speaking and not session.working  # during work it has to hear “stop”
     eye.working = lambda: session.working or bar.typing
 

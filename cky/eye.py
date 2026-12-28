@@ -413,6 +413,7 @@ class Eye:
         self.moving = np.zeros((1, 1), bool)
         self._changes = deque(maxlen=60)  # (when, changed tiles except in video, area) of the last frames
         self._frame_times = deque(maxlen=120)
+        self.took = {step: deque(maxlen=60) for step in ("picture", "compare", "find lines", "read them")}  # seconds
         self.on_error = lambda text: None
         self.working = lambda: False  # whether a task runs
         self._needed_until = 0.0     # someone needs the screen now, or is about to
@@ -486,6 +487,8 @@ class Eye:
                     shot[max(0, y):max(0, y + h), max(0, x):max(0, x + w)] = 0
                 gray, red = cv2.cvtColor(shot, cv2.COLOR_BGRA2GRAY), cv2.extractChannel(shot, 2)
                 self._frame_times.append(started)
+                got = time.perf_counter()
+                self.took["picture"].append(got - started)
                 if last is None or last.shape != gray.shape:
                     tiles = np.ones((-(-gray.shape[0] // TILE), -(-gray.shape[1] // TILE)), bool)
                     bursts, busy = np.zeros(tiles.shape, np.float32), np.zeros(tiles.shape, np.float32)
@@ -507,6 +510,7 @@ class Eye:
                         # Text that streams in goes on beside where it was a moment ago.
                         self._restless = cv2.dilate((busy > 0.12).astype(np.uint8), np.ones((5, 25), np.uint8)) > 0
                 last, last_red, moving = gray, red, bursts > 14
+                self.took["compare"].append(time.perf_counter() - got)
                 if tiles.any():
                     with self._news:
                         self._frame, self._frame_at, self.moving, self._frame_area = shot, started, moving, area
@@ -616,7 +620,8 @@ class Eye:
             fresh = [i for i, c in enumerate(crops) if not reader.knows(c)]
             fresh.sort(key=lambda i: crops[i].shape[1])
             texts = dict(zip(known, reader.read([crops[i] for i in known])))
-            overtaken = False
+            found_at, overtaken = time.perf_counter(), False
+            self.took["find lines"].append(found_at - began)
             for start in range(0, len(fresh), reader.BATCH):
                 batch = fresh[start:start + reader.BATCH]
                 texts.update(zip(batch, reader.read([crops[i] for i in batch])))
@@ -627,6 +632,8 @@ class Eye:
             if not fresh:
                 self._publish(boxes, texts, area)
             done_at = at
+            if fresh:
+                self.took["read them"].append(time.perf_counter() - found_at)
             if overtaken:
                 continue
             self.read_up_to = at

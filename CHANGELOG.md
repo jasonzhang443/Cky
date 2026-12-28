@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.12.0
+- "Read this to me" reads the text on the screen out loud with the computer's own voice, without Claude. It picks the column with the most sentences, or the one under the mouse pointer, and leaves out menus, side boxes and reference numbers. "Read from" and some words starts there, and "read 12 to me" at that number while numbers are shown. "Keep reading" goes on after a stop or after scrolling down. Every few sentences there is a short pause in which Cky can hear "stop". Escape twice ends it at any time. It reads what is on the screen, so for a long page you scroll in between.
+- Self-test: it says how long each step takes from a change on the screen to the text: taking the picture, comparing it, finding the lines and reading them.
+
 ## 0.11.1
 - "Show numbers": the numbers stay where they are, also on systems that show Cky its own numbers. There, Cky read them as text and numbered everything again several times a second, so no number could be clicked. That is certain on Linux; whether some versions of macOS do it too is not known yet. Cky now puts back what was under each number before it reads the screen. In the worst case, 0 of 38 numbers stayed in place before and 38 of 38 do now.
 - Self-test: it puts numbers on the practice window, checks that they stay, clicks one, and says whether the system left them out of what Cky sees. On a Mac it also counts how often each text reader was used; that line no longer shows on Windows, where it was wrong.
