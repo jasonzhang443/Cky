@@ -69,8 +69,9 @@ def main() -> int:
         ui.tap.connect(cursor.tap)
         ui.busy.connect(cursor.keep)
         hands.on_glide, hands.on_tap = ui.glide.emit, ui.tap.emit
-        hands.on_borrow = lambda: ui.status.emit("Borrowing your pointer for a moment. This only answers to the real one.")
-        hands.changed_since = lambda moment: eye.last_change > moment
+        if sys.platform != "linux":  # there every click does
+            hands.on_borrow = lambda: ui.status.emit("Borrowing your pointer for a moment. This only answers to the real one.")
+        hands.scrolled = eye.scrolled
         # macOS often cannot name the front app when that is Chrome or built like it, so it is never asked.
         if eye._tree:
             eye._tree.target = lambda: hands.pointer.app() if session.working else hands.pointer.front()

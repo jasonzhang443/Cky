@@ -1,7 +1,12 @@
-"""A small window to operate during tests. Prints an event line for everything that happens to it."""
+"""A small window to operate during tests. Prints an event line for everything that happens to it.
+
+With --view it also prints a picture of itself whenever it looks different. The window draws that picture, so nothing
+else on the screen can be in it.
+"""
+import base64
 import sys
 import time
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QBuffer, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout, QWidget
 
 app = QApplication([])
@@ -55,6 +60,30 @@ if sys.platform == "darwin":
     w.raise_()
     w.activateWindow()
 app.processEvents()
+shown = None
+
+
+def view():
+    global shown
+    image, at, ratio = w.grab().toImage(), w.geometry(), w.devicePixelRatio()
+    x, y = at.x(), at.y()
+    if sys.platform == "darwin":  # places are in points there, and in real pixels elsewhere
+        image = image.scaled(at.width(), at.height(), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    else:
+        corner = w.screen().geometry()
+        x, y = (round(c + (v - c) * ratio) for v, c in ((x, corner.x()), (y, corner.y())))
+    if shown != (image, x, y):
+        shown = image, x, y
+        data = QBuffer()
+        data.open(QBuffer.OpenModeFlag.WriteOnly)
+        image.save(data, "PNG")
+        say("view", x, y, base64.b64encode(data.data().data()).decode())
+
+
+if "--view" in sys.argv:
+    view()
+    drawing = QTimer(interval=40, timeout=view)
+    drawing.start()
 at = w.frameGeometry()
 say("ready", f"{at.width()}x{at.height()} at {at.x()},{at.y()}")
 app.exec()

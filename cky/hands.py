@@ -83,7 +83,7 @@ class Hands:
         self.on_tap = lambda: None           # shows a click
         self.on_borrow = lambda: None        # the person's pointer is about to be used for a moment
         self.can_be_stopped = lambda: True   # whether the stop keys work now. If not, it also tells the person
-        self.changed_since = lambda moment: True  # whether the screen changed after a time.perf_counter() moment
+        self.scrolled = lambda moment, x, y, sideways: True  # whether what is around x, y moved after a time.perf_counter() moment
         self._deaf = set(getattr(self.pointer, "deaf", ()))  # apps that took no scrolling from our own pointer
         self.shut = False                    # true while nothing may be done at all (guard.py)
         self.stoppable = lambda: True        # whether the ways to stop us work
@@ -254,14 +254,15 @@ class Hands:
                         time.sleep(0.008)
                     end = time.perf_counter() + 0.35
                     while time.perf_counter() < end:
-                        if self.changed_since(began):
+                        if self.scrolled(began, *place, bool(dx)):
                             return
                         self.wait(0.01)
                     # Nothing moved: this may be the end of the page, or an app that needs the real pointer.
+                began = time.perf_counter()
                 self._borrow(lambda: self._scroll(dx, dy, amount, place))
                 if self.stop.wait(0.15):
                     raise Stopped
-                if app not in self._deaf and self.changed_since(time.perf_counter() - 0.15):
+                if app not in self._deaf and self.scrolled(began, *place, bool(dx)):
                     self._deaf.add(app)
                 return
         self._scroll(dx, dy, amount, at)

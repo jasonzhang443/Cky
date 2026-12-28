@@ -22,6 +22,7 @@ import mss
 import numpy as np
 
 TILE = 16
+SCROLL_ROWS, SCROLL_COLUMNS = 15, 20  # how far around the pointer a scroll has to show, in tiles
 
 
 @dataclass(frozen=True)
@@ -410,11 +411,13 @@ class Eye:
         self._held_until = 0.0
         self.read_up_to = 0.0        # the scene covers every change before this moment
         self.moving = np.zeros((1, 1), bool)
+        self._changes = deque(maxlen=60)  # (when, changed tiles except in video, area) of the last frames
         self._frame_times = deque(maxlen=120)
         self.on_error = lambda text: None
         self.working = lambda: False  # whether a task runs
         self._needed_until = 0.0     # someone needs the screen now, or is about to
         self.ignore = list           # returns boxes (x, y, w, h) to leave out: our own windows
+        self.picture = None          # gives what to watch instead of the real screen, for an area
 
     @property
     def width(self) -> int:
@@ -471,7 +474,7 @@ class Eye:
                         self.area = area = now
                         last = None
                         self.scene.update(texts=[], controls=[])
-                shot = np.array(grabber.grab(area))
+                shot = self.picture(area) if self.picture else np.array(grabber.grab(area))
                 if shot.shape[1] != area["width"]:  # a Retina screen: work in the units the pointer uses
                     shot = cv2.resize(shot, (area["width"], area["height"]), interpolation=cv2.INTER_AREA)
                 for x, y, w, h in self.ignore():
@@ -507,8 +510,22 @@ class Eye:
                         restless = self._held if started < self._held_until else self._restless
                         if (tiles & ~moving & ~restless).any():
                             self.last_change = started
+                        self._changes.append((started, tiles & ~moving, area))  # scrolling often makes a place restless
                         self._news.notify_all()
                 time.sleep(max(0.001, 1 / self.fps - (time.perf_counter() - started)))
+
+    def scrolled(self, moment: float, x: int, y: int, sideways: bool = False) -> bool:
+        """Whether what is around a place has moved since then. That changes many lines, also those right at the place.
+        A blinking text cursor, a pressed button or a new line of text elsewhere does not."""
+        seen = np.zeros((2 * SCROLL_ROWS + 1, 2 * SCROLL_COLUMNS + 1), bool)
+        for at, tiles, area in list(self._changes):
+            if at > moment:
+                row, column = int(y - area["top"]) // TILE, int(x - area["left"]) // TILE
+                top, left = row - SCROLL_ROWS, column - SCROLL_COLUMNS
+                part = tiles[max(0, top):max(0, row + SCROLL_ROWS + 1), max(0, left):max(0, column + SCROLL_COLUMNS + 1)]
+                seen[max(0, -top):, max(0, -left):][:part.shape[0], :part.shape[1]] |= part
+        at_place = seen[SCROLL_ROWS - 3:SCROLL_ROWS + 4]
+        return bool(at_place.any() and (seen.any(axis=1).sum() >= 5 or sideways and at_place.any(axis=0).sum() >= 8))
 
     def needed(self, seconds: float = 20):
         """Someone is speaking or typing to us, so the screen must be read without rests for a while."""
@@ -652,7 +669,15 @@ class Eye:
         return []
 
 
-def make_eye() -> Eye:
+def make_eye(picture=None) -> Eye:
+    """The watcher for this computer. With a picture it watches that, and asks no app what is on the screen."""
+    if picture:
+        reader = Reader
+        if sys.platform == "darwin":
+            from .mac_reader import MacReader as reader
+        eye = Eye(make_reader=reader)
+        eye.picture = picture
+        return eye
     if sys.platform == "win32":
         from .windows_tree import WindowsTree
         return Eye(tree=WindowsTree())

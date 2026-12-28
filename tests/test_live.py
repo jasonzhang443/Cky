@@ -4,8 +4,10 @@ import subprocess
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
+from pynput.mouse import Button
 
 if sys.platform != "win32" and not os.environ.get("DISPLAY"):
     pytest.skip("no display", allow_module_level=True)
@@ -51,6 +53,48 @@ def test_scroll_and_missing_target(desk):
     w.expect("scrolled")
     with pytest.raises(ValueError, match="not on screen"):
         r.run([{"do": "click", "target": "Purple elephant"}])
+
+
+def test_what_shows_that_a_scroll_worked(desk, eye):
+    w, r = desk
+    r.run([{"do": "click", "target": "Continue"}, {"do": "click", "target": "Confirm seats"},
+           {"do": "wait_for", "target": "Seats confirmed", "seconds": 5}, {"do": "click", "target": "Flash"}])
+    time.sleep(1.2)
+    row = eye.wait_for("Row number 3 in the list", 5, r.hands.stop)[0]
+    x, y, began = row.x, row.y, time.perf_counter()
+    r.run([{"do": "click", "target": "Full name"}, {"do": "click", "target": "Flash"}])
+    time.sleep(1.2)
+    assert eye.last_change > began and not eye.scrolled(began, x, y)
+    for amount in (1, 3):
+        time.sleep(0.4)
+        began = time.perf_counter()
+        r.run([{"do": "scroll", "x": x, "y": y, "direction": "down", "amount": amount}])
+        time.sleep(0.2)
+        w.expect("scrolled")
+        assert eye.scrolled(began, x, y)
+
+
+def test_a_scroll_that_was_ignored_is_done_again_with_the_real_pointer(desk, eye):
+    """While something else on the screen changes, which must not count as proof that it worked."""
+    w, r = desk
+    hands, sent = r.hands, []
+    row, button = (eye.wait_for(words, 5, hands.stop)[0] for words in ("Row number 3 in the list", "Flash"))
+    borrowed = []
+    hands.pointer = SimpleNamespace(app=lambda: 7, held=lambda: False, focus=lambda: None, begin=lambda: None)
+
+    def ignored(*_):
+        if not sent:  # the late redraw of an earlier act
+            hands.mouse.position = button.x, button.y
+            hands.mouse.click(Button.left)
+        sent.append(1)
+        return True
+    hands.pointer.scroll = ignored
+    hands.scrolled = eye.scrolled
+    hands.on_borrow = lambda: borrowed.append(1)
+    began = time.perf_counter()
+    hands.scroll("down", 3, (row.x, row.y))
+    w.expect("scrolled")
+    assert sent and borrowed == [1] and eye.last_change > began and hands._deaf == {7}
 
 
 def test_moving_the_mouse_takes_over_and_our_own_moves_do_not(desk):

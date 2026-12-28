@@ -2,7 +2,9 @@
 
 It opens its own practice window and only works inside that window. Please leave the mouse alone
 while it runs. The report holds timings and pass/fail lines, and nothing from your screen.
+Claude gets only the practice window, as that window draws itself, and never the screen.
 """
+import base64
 import json
 import platform
 import queue
@@ -12,18 +14,40 @@ import sys
 import threading
 import time
 
+import cv2
+import numpy as np
+
 from . import NAME, __version__
 from .config import Settings, data_dir, host_app
 
 
 class Practice:
-    def __init__(self):
-        self.p = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "cky.practice"], stdout=subprocess.PIPE, encoding="utf-8")
-        self.q = queue.Queue()
-        threading.Thread(target=lambda: [self.q.put(line.strip().split("|")) for line in self.p.stdout],
-                         daemon=True).start()
+    def __init__(self, view: bool = False):
+        self.p = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "cky.practice", *(["--view"] if view else [])],
+                                  stdout=subprocess.PIPE, encoding="utf-8")
+        self.q, self.view = queue.Queue(), None
+        threading.Thread(target=self._listen, daemon=True).start()
         self.place = ""
         self.expect("ready", timeout=20)
+
+    def _listen(self):
+        for line in self.p.stdout:
+            event = line.strip().split("|")
+            if event[0] == "view":
+                x, y, image = int(event[1]), int(event[2]), np.frombuffer(base64.b64decode(event[3]), np.uint8)
+                self.view = x, y, cv2.cvtColor(cv2.imdecode(image, cv2.IMREAD_COLOR), cv2.COLOR_BGR2BGRA)
+            else:
+                self.q.put(event)
+
+    def picture(self, area: dict) -> np.ndarray:
+        """An empty screen with only this window on it, from the window's own drawing of itself."""
+        screen = np.full((area["height"], area["width"], 4), 128, np.uint8)
+        if self.view:
+            x, y, image = self.view
+            x, y = x - area["left"], y - area["top"]
+            part = image[max(0, -y):max(0, area["height"] - y), max(0, -x):max(0, area["width"] - x)]
+            screen[max(0, y):, max(0, x):][:part.shape[0], :part.shape[1]] = part
+        return screen
 
     def expect(self, kind, value=None, timeout=8) -> float:
         end = time.monotonic() + timeout
@@ -119,7 +143,7 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
         return done
     hands.click = remember("click", hands.click, lambda x, y, *_, **__: (x, y))
     hands.scroll = remember("scroll", hands.scroll, lambda direction, amount, at=None: at)
-    hands.changed_since = lambda moment: eye.last_change > moment
+    hands.scrolled = eye.scrolled
     if hands.pointer:
         eye._tree.target = hands.pointer.app
     start = tuple(hands.mouse.position)
@@ -218,8 +242,21 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             if not account.signed_in():
                 note(False, "Claude", f"not signed in. Open {NAME}, press the button that connects Claude, then run this again")
             else:
+                # From here on the watcher has only the window's own drawing, so nothing else can reach Claude.
+                eye.close()
+                window.close()
+                window = Practice(view=True)
+                eye = make_eye(window.picture)
+                eye.on_error = problems.append
+                eye.on.set()
+                eye.start()
+                hands.scrolled = eye.scrolled
+                if not eye.wait_for("Flash", 20, hands.stop):
+                    raise AssertionError("never read the practice window's own picture")
+                lines.append("      Claude gets only the practice window, not your screen")
+                print(lines[-1], flush=True)
                 stages, quiet = Stages(), Quiet()
-                b = brains.ClaudeCodeBrain(settings, r, quiet, stages)
+                b = brains.ClaudeCodeBrain(settings, Runner(eye, hands, None), quiet, stages)
                 b.start()
                 time.sleep(6)
                 for ask in ("Click the Flash button in the practice window.", "Click Flash again."):

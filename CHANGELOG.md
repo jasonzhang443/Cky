@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.8.1
+- Scrolling: when an app ignores a scroll from Cky's own pointer, Cky does it again with yours. Before, any change on the screen, such as a blinking text cursor, counted as proof that the first one had worked, so nothing scrolled and Cky went on. Now only movement at the place itself counts. On a web page on a test machine, Cky noticed all 57 scrolls that moved the page, and never saw one that hadn't happened. This stopped the self-test of 0.8.0 on a Mac at scrolling.
+- Self-test: its part with Claude used to send what was on the screen, also outside the practice window. Now Claude gets only the practice window, as that window draws itself, so other windows can't be in it, not even one lying over it.
+
 ## 0.8.0
 - A setup guide opens when Cky starts and something it needs isn't allowed yet. It goes through one step at a time, with a button to the right settings, a drawing of what to press, and a check mark as soon as it's done. It knows the new names in macOS 27.3. Cky opens itself again when a permission needs that, and the last step is a short try-out. You can open the guide again in the settings, under "Keys and start". On Windows it covers the microphone and Claude.
 - The guide also connects Claude. Paste an API key, and Cky checks it with Anthropic right away. Or let your own Claude Code do the thinking (experimental): Cky opens it for you, and you sign in and answer its questions there. "Connect Claude" on the bar and in the settings opens the same page.

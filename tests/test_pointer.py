@@ -119,7 +119,7 @@ def test_putting_the_pointer_back_waits_until_it_is_there():
 
 def test_an_app_that_takes_no_scrolling_is_remembered():
     h = hands()
-    h.changed_since = lambda moment: "scroll" in h.mouse.log
+    h.scrolled = lambda moment, x, y, sideways: "scroll" in h.mouse.log
     h.scroll("down", 2)
     assert h.mouse.log.count("scroll") == 2 and h.mouse.at == (50, 60) and h._deaf == {7}
     h.pointer.did.clear()
