@@ -42,11 +42,38 @@ You need Windows 10 or 11 (64-bit), or a Mac with Apple silicon and macOS 14 or 
 2. Start it:
    - **Windows:** double-click `Start Cky.bat`. If Windows shows a blue warning, choose More info, then Run anyway.
    - **Mac:** open Terminal, type `bash ` (with a space), drag `Start Cky.command` into the window and press Return.
-3. **Mac only:** macOS asks for Accessibility, Screen Recording and Microphone access for Terminal. Turn them on in System Settings > Privacy & Security, then start Cky again.
+3. **Mac only:** give Cky [the permissions it needs](#permissions-on-a-mac), then start it again.
 
    **Don't use the microphone while the bar asks for a permission.** Until all of them are on, Cky can still act on your Mac, but the keys that stop it may not work. A fix is on its way.
 
 The first start installs [uv](https://docs.astral.sh/uv/) if you don't have it, then downloads Python, the app's parts and a speech model. That takes a few minutes.
+
+### Permissions on a Mac
+
+Cky needs three permissions, all in **System Settings > Privacy & Security**:
+
+1. **Microphone,** to hear you.
+2. **Screen Recording,** to read your screen.
+3. **Permission to control other apps,** to click, to type and to notice the keys that stop it. Its place depends on your macOS version, as shown below.
+
+**Which app gets them?** When you start Cky from its source, macOS asks for **Terminal**, not for Cky. Then every command and script that you run in Terminal gets the same access. If you don't want that, wait for the Cky app, which is being tested now. With the app, give the access to Cky and not to Terminal.
+
+**macOS 27.3 or later.** The Accessibility page now lists only apps that Apple has approved as assistive technology, and Cky isn't one. Use the new page instead. If you allowed the app before you updated to 27.3, Apple says that it stays allowed.
+
+1. Open **System & App Protection Override**, click **+** and choose the app.
+2. Click **Bypass System Protections** and confirm each action that macOS lists. The button may have a slightly different name on your Mac.
+3. Click **Allow System & App Protection Override**, enter your password and click **Modify Settings**.
+4. Quit Cky and start it again.
+
+> **This lets the app read and control everything on your Mac,** including your files, your messages and the websites where you are signed in. macOS doesn't limit it to what Cky needs. Allow it only if you trust Cky and accept that risk.
+
+macOS also offers **Choose Apps**, which limits the access to apps that you pick. Cky hasn't been tested that way, and the keys that stop it may not work, so don't rely on it yet.
+
+**macOS 27.0 to 27.2.** Turn the app on under **Device Control and Data Access**. We haven't tried these versions.
+
+**macOS 14 to 26.** Turn the app on under **Accessibility**.
+
+To take the access back on 27.3, select the app on the same page and click **−**. Apple explains these permissions [on its support page](https://support.apple.com/149699).
 
 ## Tutorial
 
@@ -80,7 +107,7 @@ Open a web page and try these one at a time:
 
 Learn this before you hand it bigger tasks. Any of these stops Cky at once:
 
-- Press **Escape twice**. On a Mac this needs [the permissions](#start-it) first.
+- Press **Escape twice**. On a Mac this needs [the permissions](#permissions-on-a-mac) first.
 - Say **"stop"**.
 - Press **Stop** in the bar.
 
@@ -213,7 +240,7 @@ Click the gear on the bar, or say "open your settings". Changes count at once, e
 - **Keys and start**: the keys that start listening and stop the work, opening Cky when you sign in to your computer, its own pointer, and how often it looks at the screen.
 - **Taught**: your phrases and what it remembers.
 
-Asking before it sends, buys or deletes something can't be turned off here, and the keys that stop it can't be turned off either. (On a Mac they need [its permissions](#start-it) first.) The settings are kept in `settings.json`, `look.json` and `taught.json`, in `%APPDATA%\Cky` on Windows and `~/Library/Application Support/Cky` on a Mac.
+Asking before it sends, buys or deletes something can't be turned off here, and the keys that stop it can't be turned off either. (On a Mac they need [its permissions](#permissions-on-a-mac) first.) The settings are kept in `settings.json`, `look.json` and `taught.json`, in `%APPDATA%\Cky` on Windows and `~/Library/Application Support/Cky` on a Mac.
 
 ## More
 
