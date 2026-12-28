@@ -417,6 +417,9 @@ class Eye:
         self.working = lambda: False  # whether a task runs
         self._needed_until = 0.0     # someone needs the screen now, or is about to
         self.ignore = list           # returns boxes (x, y, w, h) to leave out: our own windows
+        self.tags = lambda: ([], (0, 0, 0))  # places (x, y, w, h) of our number tags and their color in BGR
+        self._under = {}             # what was there before each tag
+        self.saw_tags = False       # the system did not leave them out of the picture
         self.picture = None          # gives what to watch instead of the real screen, for an area
 
     @property
@@ -477,6 +480,7 @@ class Eye:
                 shot = self.picture(area) if self.picture else np.array(grabber.grab(area))
                 if shot.shape[1] != area["width"]:  # a Retina screen: work in the units the pointer uses
                     shot = cv2.resize(shot, (area["width"], area["height"]), interpolation=cv2.INTER_AREA)
+                self._without_tags(shot, area)
                 for x, y, w, h in self.ignore():
                     x, y = x - area["left"], y - area["top"]
                     shot[max(0, y):max(0, y + h), max(0, x):max(0, x + w)] = 0
@@ -513,6 +517,44 @@ class Eye:
                         self._changes.append((started, tiles & ~moving, area))  # scrolling often makes a place restless
                         self._news.notify_all()
                 time.sleep(max(0.001, 1 / self.fps - (time.perf_counter() - started)))
+
+    def _without_tags(self, shot: np.ndarray, area: dict):
+        """Where a number tag can be seen in the picture, put back what was there before. The system is asked to leave our
+        windows out, but not every system does, and then the numbers would be read as text and get numbers themselves."""
+        boxes, color = self.tags()
+        before = self._frame if self._frame_area is area else None
+        if not boxes or before is None or before.shape != shot.shape:
+            self._under = {}
+            return
+        tall, wide = shot.shape[:2]
+        under, seen = {}, []
+        for box in boxes:
+            left, top = max(0, box[0] - area["left"]), max(0, box[1] - area["top"])
+            right, bottom = min(wide, box[0] - area["left"] + box[2]), min(tall, box[1] - area["top"] + box[3])
+            if right <= left or bottom <= top:
+                continue
+            spot = shot[top:bottom, left:right]
+            clean, edge = self._under.get(box) or (before[top:bottom, left:right].copy(), None)
+            under[box] = clean, edge
+            if self._share(spot, color) > self._share(clean, color) + 0.03:
+                spot[:] = clean
+                seen.append((box, spot, (left, top, right, bottom)))
+        self.saw_tags |= bool(seen)
+        for box, spot, (left, top, right, bottom) in seen:
+            # The page may have changed since. Then the old piece is wrong, and the color around the tag is a better guess.
+            edge = np.concatenate([shot[max(0, top - 1), left:right], shot[min(tall - 1, bottom), left:right],
+                                   shot[top:bottom, max(0, left - 1)], shot[top:bottom, min(wide - 1, right)]])
+            clean, old = under[box]
+            if old is not None and (np.abs(edge.astype(np.int16) - old).max(axis=1) > 24).mean() > 0.3:
+                spot[:] = np.median(edge, axis=0).astype(np.uint8)
+                clean = spot.copy()
+                old = None
+            under[box] = clean, edge if old is None else old
+        self._under = under
+
+    @staticmethod
+    def _share(spot: np.ndarray, color) -> float:
+        return float((np.abs(spot[:, :, :3].astype(np.int16) - color).max(axis=2) < 50).mean())
 
     def scrolled(self, moment: float, x: int, y: int, sideways: bool = False) -> bool:
         """Whether what is around a place has moved since then. That changes many lines, also those right at the place.

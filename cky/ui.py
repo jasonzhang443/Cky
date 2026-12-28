@@ -817,15 +817,28 @@ class Overlay(QWidget):
         self.screen_now = QApplication.primaryScreen()
         self.setGeometry(self.screen_now.geometry())
         self.shapes, self.skin = [], skin(Look(), False)
+        self._tags = ([], (0, 0, 0))  # read by the watcher's thread
+        self._tags_before, self._tags_until = [], 0.0
 
     def wear(self, s: Skin):
         self.skin = s
         self.update()
 
+    def tags(self) -> tuple:
+        """Where number tags are, or were a moment ago, and their color. For the watcher (Eye.tags)."""
+        boxes, color = self._tags
+        return (boxes + self._tags_before if time.monotonic() < self._tags_until else boxes), color
+
     def set_shapes(self, shapes: list):
         self.shapes = shapes
+        self._tags_before, self._tags_until = self._tags[0], time.monotonic() + 1
         if shapes:
             self.screen_now = screen_at(self.area())
+        color = QColor(self.skin.accent)
+        boxes = [box for _, box in self._boxes([s for s in shapes if s["kind"] == "number"])] if shapes else []
+        self._tags = [(math.floor(b.x()) - 2, math.floor(b.y()) - 2, math.ceil(b.width()) + 5, math.ceil(b.height()) + 5)
+                      for b in boxes], (color.blue(), color.green(), color.red())
+        if shapes:
             self.setGeometry(self.screen_now.geometry())
             self.show()
             hide_from_capture(self)
@@ -876,23 +889,31 @@ class Overlay(QWidget):
             if text := str(s.get("text", "")):
                 self._label(p, x, below if kind != "label" else y, text, color)
 
+    def _tag_font(self) -> QFont:
+        font = QFont(self.font())
+        font.setPixelSize(round(12 * ratio(self.screen_now)))
+        font.setWeight(QFont.Weight.Bold)
+        return font
+
+    def _boxes(self, shapes) -> list:
+        """Each number with the place of its tag."""
+        scale, start = ratio(self.screen_now), self.screen_now.geometry()
+        measure, high, out = QFontMetricsF(self._tag_font(), self), 17 * scale, []
+        for s in shapes:
+            wide = max(high, measure.horizontalAdvance(s["text"]) + 9 * scale)
+            left = s["x"] - s["w"] / 2 - wide + 5 * scale
+            out.append((s, QRectF(max(start.x() + 1, left), max(start.y() + 1, s["y"] - high / 2), wide, high)))
+        return out
+
     def _numbers(self, p, shapes):
         """Small tags at the left edge of what they stand for, so that its words can still be read."""
         if not shapes:
             return
-        scale, start = ratio(self.screen_now), self.screen_now.geometry()
-        font = QFont(self.font())
-        font.setPixelSize(round(12 * scale))
-        font.setWeight(QFont.Weight.Bold)
-        p.setFont(font)
-        measure, high = QFontMetricsF(font, self), 17 * scale
-        for s in shapes:
-            wide = max(high, measure.horizontalAdvance(s["text"]) + 9 * scale)
-            left = s["x"] - s["w"] / 2 - wide + 5 * scale
-            box = QRectF(max(start.x() + 1, left), max(start.y() + 1, s["y"] - high / 2), wide, high)
-            p.setPen(QPen(QColor(self.skin.paper), 1.5 * scale))
+        p.setFont(self._tag_font())
+        for s, box in self._boxes(shapes):
+            p.setPen(QPen(QColor(self.skin.paper), 1.5 * ratio(self.screen_now)))
             p.setBrush(QColor(self.skin.accent))
-            p.drawRoundedRect(box, high / 2, high / 2)
+            p.drawRoundedRect(box, box.height() / 2, box.height() / 2)
             p.setPen(QColor(self.skin.on_accent))
             p.drawText(box, Qt.AlignmentFlag.AlignCenter, s["text"])
 

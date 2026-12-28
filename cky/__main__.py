@@ -43,6 +43,7 @@ def main() -> int:
     eye, hands, apps = make_eye(), Hands(settings.own_pointer), Apps()
     eye.fps = settings.watch_fps
     overlay.area = lambda: eye.area
+    eye.tags = overlay.tags
     eye.on_error = ui.failed.emit
     eye.ignore = lambda: [box for box in (bar.box, window.box, guide.box) if box]
 

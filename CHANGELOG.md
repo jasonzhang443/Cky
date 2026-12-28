@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.11.1
+- "Show numbers": the numbers stay where they are, also on systems that show Cky its own numbers. There, Cky read them as text and numbered everything again several times a second, so no number could be clicked. That is certain on Linux; whether some versions of macOS do it too is not known yet. Cky now puts back what was under each number before it reads the screen. In the worst case, 0 of 38 numbers stayed in place before and 38 of 38 do now.
+- Self-test: it puts numbers on the practice window, checks that they stay, clicks one, and says whether the system left them out of what Cky sees. On a Mac it also counts how often each text reader was used; that line no longer shows on Windows, where it was wrong.
+
 ## 0.11.0
 - "Show numbers" puts a small number on every button, link, field and icon on the screen. Say "12" or "click 12", "right-click 12" or "double-click 12", and Cky clicks it. This works without Claude, and also for icons without a name or several buttons with the same one. The numbers follow when things move, and go away after a click, with "hide numbers" or after two minutes. "Show numbers on everything" adds them to text too. A longer request, such as "click 12, then write a reply", goes to Claude together with what 12 stands for.
 - Self-test: on a Mac, it now says whether macOS's own text reader was in use or the slower stand-in.

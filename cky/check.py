@@ -189,6 +189,67 @@ def spoken() -> str:
     return into_memory + (trouble[0] if trouble else f"spoke for {took[0]:.1f} s, and was silent {took[1] * 1000:.0f} ms after being cut short")
 
 
+def steady_numbers(eye, runner, window) -> tuple[bool, str]:
+    """Puts numbers on everything, as "show numbers on everything" does, and sees if they stay and can be clicked."""
+    from PySide6.QtGui import QRegion
+    from PySide6.QtWidgets import QApplication
+
+    from . import ui
+    from .numbers import Numbers
+    app = QApplication.instance() or QApplication([])
+    if sys.platform == "darwin":
+        from AppKit import NSApp
+        NSApp.setActivationPolicy_(1)  # no icon in the Dock, and the practice window stays in front
+    overlay, bridge = ui.Overlay(), ui.Bridge()
+    overlay.area = lambda: eye.area
+
+    def draw(shapes):
+        overlay.set_shapes(shapes)
+        if sys.platform not in ("win32", "darwin"):  # a plain Linux desktop shows see-through parts as black, so cut them off
+            cut = QRegion()
+            for x, y, w, h in overlay.tags()[0]:
+                cut = cut.united(QRegion(x + 2, y + 2, w - 4, h - 4))
+            overlay.setMask(cut)
+    if sys.platform not in ("win32", "darwin"):
+        overlay.setMask(QRegion(-9, -9, 1, 1))  # before it first shows, or one black frame gets through
+    bridge.draw.connect(draw)
+    eye.tags = overlay.tags
+    numbers = Numbers(eye.scene, bridge.draw.emit)
+
+    def wait(seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            app.processEvents()
+            time.sleep(0.005)
+
+    def ours():
+        """The numbers in the practice window. Anything else on the screen may well change meanwhile."""
+        items = {i.id: i.text for i in eye.scene.items}
+        named = {n: items.get(item, "") for n, item in dict(numbers.shown).items()}
+        return {n: text for n, text in named.items() if text in ("Continue", "Flash", "Confirm seats") or text.startswith("Row number")}
+    try:
+        numbers.said("show numbers on everything")
+        wait(0.3)
+        first = ours()
+        wait(2.5)
+        kept = sum(ours().get(n) == text for n, text in first.items())
+        flash = next((n for n, text in ours().items() if text == "Flash"), None)
+        steps = numbers.steps(str(flash)) if flash else None
+        numbers.hide()
+        wait(0.2)
+        if steps:
+            runner.run(steps, from_user=True)
+            window.expect("clicked", "Flash")
+        return bool(first and steps and kept == len(first)), (
+            f"{kept} of {len(first)} stayed, {'one was clicked' if steps else 'none could be clicked'}, the system "
+            f"{'does not leave them' if eye.saw_tags else 'leaves them'} out of what {NAME} sees")
+    finally:
+        numbers.hide()
+        wait(0.1)
+        overlay.close()
+        eye.tags = lambda: ([], (0, 0, 0))
+
+
 class Quiet:
     """Stands in for the interface and records when the model finishes."""
 
@@ -327,7 +388,7 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             earlier = 2 if shown and "2" in shown[0].text else 1
         else:
             earlier = 0
-        clicks, reads = [], []
+        clicks, reads, stood_in = [], [], 0
         for _ in range(12):
             began = time.perf_counter()
             r.run([{"do": "click", "target": "Flash"}])
@@ -336,15 +397,20 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             value = f"Changed {len(reads) + 1 + earlier} times"
             assert eye.wait_for(value, 5, hands.stop), f"never read {value!r}"
             reads.append((time.perf_counter() - changed) * 1000)
+            stood_in += bool(getattr(eye._reader, "standing_in", False))
         if hands.pointer:
             note(len(borrowed) == before, "pressing a button 12 times without your pointer",
                  f"borrowed {len(borrowed) - before} times")
         note(True, "command to click", f"{statistics.median(clicks):.0f} ms median, {max(clicks):.0f} ms worst")
         note(True, "screen change to text read", f"{statistics.median(reads):.0f} ms median, {max(reads):.0f} ms worst")
-        if hasattr(eye._reader, "standing_in"):
-            lines.append(f"      text was read by {'the slower stand-in, because macOS was still preparing its own reader' if eye._reader.standing_in else 'the reader of macOS'}")
+        if sys.platform == "darwin":
+            lines.append(f"      text was read by the reader of macOS {len(reads) - stood_in} times, by the slower stand-in {stood_in} times")
             print(lines[-1], flush=True)
         note(True, "live watcher", f"{eye.frame_rate:.0f} frames per second at {eye.width}x{eye.height}")
+        if threading.current_thread() is threading.main_thread():
+            step = "a number"
+            steady, how = steady_numbers(eye, r, window)
+            note(steady, "numbers stay in place", how)
         from .ear import Microphone, microphones
         waits, trouble, heard, plugged_in = [], [], False, microphones()
         for _ in range(10 if plugged_in else 0):  # the sound itself is thrown away
