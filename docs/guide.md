@@ -93,9 +93,9 @@ When Claude wants to send, buy, permanently delete or install something, it is t
 
 You need this only for whole tasks. There are two ways:
 
-**With an API key.** Press **Connect Claude** and paste your own [Anthropic API key](https://platform.claude.com/keys/api-keys). **Anthropic bills API use to you, per use.** Cky uses Claude Sonnet 5.6 with low thinking unless you choose something else in the settings. Each request includes a text list of your screen, and pictures if you allow them, so long tasks cost more. In our test with Opus 5.6, a page with a photo, a chart and a drawing added about 560 tokens, and a picture of the whole display adds up to about 1,700. The key is kept in the Mac's keychain, or encrypted for your account on Windows. Not tested with a real key yet.
+**With an API key.** The setup guide shows how, and **Connect Claude** on the bar opens the same page. You paste your own [Anthropic API key](https://platform.claude.com/keys/api-keys). **Anthropic bills API use to you, per use.** Cky uses Claude Sonnet 5.6 with low thinking unless you choose something else in the settings. Each request includes a text list of your screen, and pictures if you allow them, so long tasks cost more. In our test with Opus 5.6, a page with a photo, a chart and a drawing added about 560 tokens, and a picture of the whole display adds up to about 1,700. The key is kept in the Mac's keychain, or encrypted for your account on Windows. Not tested with a real key yet.
 
-**With your own Claude Code (experimental).** If you already use Claude Code, an add-on lets it do the thinking, so you don't need an API key. Not tested yet with a real Claude account, or on a real Mac or Windows PC. [Set up the add-on](../addon/README.md)
+**With your own Claude Code (experimental).** If you already use Claude Code, an add-on lets it do the thinking, so you don't need an API key. Not tested yet with a real Claude account, or on a real Mac or Windows PC. In the setup guide, choose **Use my Claude Code**. [More about the add-on](../addon/README.md)
 
 Cky runs Claude Code, through Anthropic's Agent SDK, to talk to Claude.
 
@@ -108,7 +108,7 @@ Click the gear on the bar, or say "open your settings". Changes count at once, e
 - **Look** and **Pointer**: everything you can also ask for by voice.
 - **Voice**: microphone, language, how exact the speech recognition is, how long a pause ends a phrase, and when listening starts and ends.
 - **Claude**: the model, how much it thinks, whether it may see pictures, and your account. Of a saved key, only the last four letters are ever shown.
-- **Keys and start**: the keys that start listening and stop the work, opening Cky when you sign in to your computer, its own pointer, and how often it looks at the screen.
+- **Keys and start**: the setup guide again, the keys that start listening and stop the work, opening Cky when you sign in to your computer, its own pointer, and how often it looks at the screen.
 - **Taught**: your phrases and what it remembers.
 
 Asking before it sends, buys or deletes something can't be turned off here, and the keys that stop it can't be turned off either. (On a Mac they need [its permissions](mac-permissions.md) first.) The settings are kept in `settings.json`, `look.json` and `taught.json`, in `%APPDATA%\Cky` on Windows and `~/Library/Application Support/Cky` on a Mac.

@@ -33,7 +33,7 @@ N = int(DISPLAY[1:])  # so that several scenes can be filmed at once, each on a 
 MIC, PORT = f"cky_mic{N}", 8100 + N
 FFMPEG = os.environ.get("FFMPEG", "ffmpeg")  # needs x11grab and pulse input
 NOTE = "Real recording. Virtual Linux desktop, synthetic voice"
-SCRIPTED = NOTE + ", scripted Claude"
+SCRIPTED = "Re-enacted on a virtual Linux desktop with real answers of Claude from a test on a Mac. Synthetic voice"
 SITE = f"http://localhost:{PORT}/"  # demo/site, made for filming, so it never changes
 
 # Each scene: the page to open, then what to say and the seconds to wait afterwards. A place such as (300, 200)
@@ -43,9 +43,9 @@ SCENES = {
         ("Scroll down.", 1.5), ("Go to the top.", 1.5), ("Click search walks.", 1.4), ("Type cliffs.", 1.4), ("Press enter.", 1.8),
         ("Click lighthouse trail.", 2.2), ("Go back.", 2.0)]),
     "task": ("index.html", [
-        ("Book the lighthouse trail for two people on Saturday.", 9.5), ("Approve.", 4.5)]),
-    "pictures": ("pictures.html", [("What's in this photo?", 5.5), ("Which month was the busiest?", 5.0)]),
-    "watch": ("camera.html?6", [("Tell me when you see a boat.", 9.0)]),
+        ("Book the lighthouse trail for two people on Saturday.", 11.5), ("Approve.", 8.0)]),
+    "pictures": ("pictures.html", [("What's in this photo?", 7.5), ("Which month was the busiest?", 5.5)]),
+    "watch": ("camera.html?6", [("Tell me when you see a boat.", 10.0)]),
     "dictate": ("notes.html", [
         ("Start dictating.", 1.8), ("Dinner is on Friday at seven.", 2.2), ("New line.", 1.6), ("Please bring a dessert.", 2.4),
         ("Scratch that.", 2.0), ("Please bring a friend.", 2.4), ("Stop dictating.", 2.4)]),
@@ -64,15 +64,19 @@ SCENES = {
         ("Click search walks.", 2.2)]),
 }
 CROP = {"bar": "crop=800:500:480:0,", **dict.fromkeys(("dictate", "undo", "teach"), "crop=1280:600:0:0,")}  # the part to show, where that is not the whole screen
-# What the stand-in for Claude answers, see demo/claude.py.
+# What the stand-in for Claude answers, see demo/claude.py. The words, the steps and roughly the times are those of
+# Claude Sonnet 5.6 with low thinking, from a test on a Mac with the same pages.
 ANSWERS = {
-    "task": [(1.6, "act", {"steps": ["click Lighthouse trail", "wait_for Two people", "click Saturday", "click Two people"]}),
-             (1.2, "ask_approval", {"summary": "Book the Lighthouse trail for two people on Saturday?"}),
-             (0.8, "act", {"steps": ["click Book it"], "done": {"when": "See you on Saturday", "say": "Booked for two people on Saturday."}})],
-    "pictures": [(2.0, "text", "Earth, half in shadow, rising over the gray surface of the Moon."),
-                 (1.8, "text", "July. Its bar is the tallest, just ahead of August.")],
+    "task": [(0.9, "act", {"steps": ["click Lighthouse trail"]}),
+             (2.0, "act", {"steps": ["click Saturday", "click Two people"]}),
+             (1.6, "ask_approval", {"summary": 'Book the Lighthouse trail (Bayside Walks) for two people on Saturday by pressing "Book it". No price is shown on the screen.'}),
+             (0.7, "act", {"steps": ["click Book it"]}),
+             (1.4, "text", 'You\'re booked: the Lighthouse trail for two people on Saturday, and the page says "See you on Saturday!"')],
+    "pictures": [(1.7, "text", "It's a view of Earth, partly lit, rising in a black sky above the Moon's gray, cratered horizon. "
+                               'It looks like the famous "Earthrise" photo taken from Apollo 8 in 1968.'),
+                 (0.8, "text", 'July was the busiest month, with the tallest bar on the "Visitors this year" chart, followed by August.')],
     "watch": [(1.4, "see", {"area": [90, 90, 1190, 620], "seconds": 10, "until": "change"}),
-              (1.2, "text", "A sailing boat just came in, with a white and an orange sail.")],
+              (1.2, "text", "Boat! A sailboat with an orange sail is just coming into view from the left side of the harbor camera.")],
 }
 
 

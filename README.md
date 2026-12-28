@@ -28,7 +28,7 @@ Say the result you want instead of every step. Cky works through the screens, an
 
 ![Asked to book a walk for two people on Saturday, Cky picks the day and the group, asks for approval and books it](docs/media/task.gif)
 
-<sub>Claude's part in this clip is scripted. <a href="docs/media/task.mp4">Watch with sound</a></sub>
+<sub>A re-enactment on Linux with real answers of Claude, from a test on a Mac. <a href="docs/media/task.mp4">Watch with sound</a></sub>
 
 ### Ask about anything on the screen
 
@@ -36,7 +36,7 @@ Photos, charts and drawings count too, if you allow pictures.
 
 ![Asked about a photo and a chart, Cky describes Earth rising over the Moon and names July as the busiest month](docs/media/pictures.gif)
 
-<sub>Claude's answers in this clip are scripted. <a href="docs/media/pictures.mp4">Watch with sound</a></sub>
+<sub>A re-enactment on Linux with real answers of Claude, from a test on a Mac. <a href="docs/media/pictures.mp4">Watch with sound</a></sub>
 
 ### Let it keep an eye on things
 
@@ -44,7 +44,7 @@ Ask Cky to tell you when something happens in a video or on a live page. It can 
 
 ![Asked to say when a boat appears, Cky watches a harbor camera and tells when a sailing boat comes in](docs/media/watch.gif)
 
-<sub>Claude's answer in this clip is scripted. Noticing the boat is Cky's own work. <a href="docs/media/watch.mp4">Watch with sound</a></sub>
+<sub>A re-enactment on Linux with real answers of Claude, from a test on a Mac. <a href="docs/media/watch.mp4">Watch with sound</a></sub>
 
 ### Dictate anywhere
 
@@ -82,8 +82,8 @@ Say how the pointer and the bar should look, and they change while you watch.
 
 They are real recordings of Cky 0.7.3, not sped up. Some show only part of the screen. They were filmed on a virtual Linux desktop, on pages made for filming, and a synthetic voice speaks the commands. Takes in which a command was misheard were filmed again.
 
-- Where a clip says that Claude is scripted, a stand-in gave answers written in advance. The rest of Cky ran as usual.
-- Mac and Windows show the same dot. On Linux it is switched on only for filming, and each click goes through the system pointer, which is hidden except in the settings clip.
+- Three clips are re-enactments. Claude Sonnet 5.6 with low thinking answered the same requests about the same pages in a test on a Mac, and got all of them right in both runs. A stand-in repeats the words and steps of the first run here, at roughly the same pace. The questions were typed in that test, and the clicks went straight into the page. The rest of Cky ran as usual for the clips.
+- Mac and Windows show the same dot. On Linux it is switched on only for filming, and each click goes through the system pointer, which is hidden except in the settings clip. A message about that borrowing was left out.
 - With sound: [voice](docs/media/voice.mp4), [dictation](docs/media/dictate.mp4), [phrases](docs/media/teach.mp4), [undo](docs/media/undo.mp4), [pointer](docs/media/pointer.mp4), [bar](docs/media/bar.mp4), [settings](docs/media/settings.mp4)
 - Film them yourself with [demo/record.py](demo/record.py). The photo of Earth is by NASA (Apollo 8, AS08-14-2383).
 </details>
@@ -97,13 +97,19 @@ You need Windows 10 or 11 (64-bit), or a Mac with Apple silicon and macOS 14 or 
 **2. Start it.**
 
 - **Windows:** Double-click `Start Cky.bat`. If Windows shows a blue warning, choose **More info**, then **Run anyway**.
-- **Mac:** Open Terminal, type `bash` and a space, drag `Start Cky.command` into the window and press Return. Cky's setup guide then takes you through [the permissions it needs](#permissions-on-a-mac), one at a time.
+- **Mac:** Open Terminal, type `bash` and a space, drag `Start Cky.command` into the window and press Return.
 
 The first start takes a few minutes. It installs [uv](https://docs.astral.sh/uv/) if you don't have it, and downloads Python, Cky's parts and a speech model.
 
-**3. Say hello.** Press **Ctrl + Alt + Space** (Control + Option + Space on a Mac) and say "What can you do?"
+**3. Follow the setup guide.** It opens by itself and takes one step at a time: [the permissions Cky needs](#permissions-on-a-mac), connecting Claude, and a short try-out. You allow everything yourself, and the guide shows a check mark when a step is done.
 
-**4. Connect Claude** when you want to hand over whole tasks. Press **Connect Claude** on the bar and paste your own [Anthropic API key](https://platform.claude.com/keys/api-keys). **Anthropic bills you for what you use.** This route hasn't been tried with a real key yet. You can also [use your own Claude Code](addon/README.md) (experimental).
+![Three steps of the setup guide: letting Cky see the screen, letting it click and type, and connecting Claude with an API key](docs/media/setup.png)
+
+<sub>As the Cky app will show it on macOS 27.3. Started from its source, it says Terminal where the picture says Cky.</sub>
+
+**Connecting Claude** is only needed for whole tasks, so you can choose **Later**. You paste your own [Anthropic API key](https://platform.claude.com/keys/api-keys), and **Anthropic bills you for what you use.** This route hasn't been tried with a real key yet. You can also [use your own Claude Code](addon/README.md) (experimental).
+
+**4. Say hello.** Press **Ctrl + Alt + Space** (Control + Option + Space on a Mac) and say "What can you do?"
 
 The [guide](docs/guide.md) shows everything else, one step at a time.
 

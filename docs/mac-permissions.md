@@ -13,7 +13,7 @@ Cky needs three permissions, all in **System Settings > Privacy & Security**:
 **macOS 27.3 or later.** The Accessibility page now lists only apps that Apple has approved as assistive technology, and Cky isn't one. Use the new page instead. If you allowed the app before you updated to 27.3, Apple says that it stays allowed.
 
 1. Open **System & App Protection Override**, click **+** and choose the app.
-2. Click **Bypass System Protections** and confirm each action that macOS lists. The button may have a slightly different name on your Mac.
+2. Press the gray button **Override System Protections**, read the five warnings, and press OK next to each one if you agree.
 3. Click **Allow System & App Protection Override**, enter your password and click **Modify Settings**.
 4. Quit Cky and start it again.
 
