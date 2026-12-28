@@ -421,6 +421,9 @@ class Eye:
         self.tags = lambda: ([], (0, 0, 0))  # places (x, y, w, h) of our number tags and their color in BGR
         self._under = {}             # what was there before each tag
         self.saw_tags = False       # the system did not leave them out of the picture
+        self.others = None          # takes a picture without our own windows, where the system doesn't leave them out by itself
+        self.drawn = lambda: False  # whether something of ours is on the screen that ignore() does not name
+        self._drawn_at, self._trust, self._tries, self._try_at, self.trust_note = 0.0, None, 0, 0.0, ""
         self.picture = None          # gives what to watch instead of the real screen, for an area
 
     @property
@@ -478,7 +481,7 @@ class Eye:
                         self.area = area = now
                         last = None
                         self.scene.update(texts=[], controls=[])
-                shot = self.picture(area) if self.picture else np.array(grabber.grab(area))
+                shot = self._shot(grabber, area)
                 if shot.shape[1] != area["width"]:  # a Retina screen: work in the units the pointer uses
                     shot = cv2.resize(shot, (area["width"], area["height"]), interpolation=cv2.INTER_AREA)
                 self._without_tags(shot, area)
@@ -521,6 +524,61 @@ class Eye:
                         self._changes.append((started, tiles & ~moving, area))  # scrolling often makes a place restless
                         self._news.notify_all()
                 time.sleep(max(0.001, 1 / self.fps - (time.perf_counter() - started)))
+
+    TRIES, TRY_S = 20, 1.0  # how often to compare before giving up, since something may move meanwhile, and how soon again
+
+    def _shot(self, grabber, area: dict) -> np.ndarray:
+        if self.picture:
+            return self.picture(area)
+        now = time.perf_counter()
+        if self.others and self._trust is not False:
+            if self.drawn():
+                self._drawn_at = now
+            if now - self._drawn_at > 0.5:
+                if self._trust is None and now >= self._try_at:
+                    self._try_at = now + self.TRY_S
+                    return self._compare(grabber, area)
+            elif self._trust:
+                try:
+                    if (shot := self.others(area)) is not None:
+                        return shot
+                except Exception as e:  # the system's errors have no common type
+                    self._trust, self.trust_note = False, f"not used, because of {e!r}"
+        return np.array(grabber.grab(area))
+
+    def _compare(self, grabber, area: dict) -> np.ndarray:
+        """Both ways to take a picture, while nothing of ours is in it. Only if they agree is the other one trusted."""
+        self._tries += 1
+        a = time.perf_counter()
+        before = np.array(grabber.grab(area))
+        b = time.perf_counter()
+        try:
+            other = self.others(area)
+        except Exception as e:
+            self._trust, self.trust_note = False, f"not used, because of {e!r}"
+            return before
+        c = time.perf_counter()
+        after = np.array(grabber.grab(area))
+        for x, y, w, h in self.ignore():
+            scale = before.shape[1] / area["width"]
+            x, y, w, h = (round(v * scale) for v in (x - area["left"], y - area["top"], w, h))
+            for shot in (before, other, after):
+                if shot is not None:
+                    shot[max(0, y):max(0, y + h), max(0, x):max(0, x + w)] = 0
+        if other is not None and other.shape == before.shape:
+            def differ(one, two):
+                return float((cv2.absdiff(one[:, :, :3], two[:, :, :3]).max(axis=2) > 12).mean())
+            wrong, still = differ(before, other), differ(before, after) < 0.001
+            times = f"{(c - b) * 1000:.0f} ms, the ordinary way {(b - a) * 1000:.0f} ms, {wrong:.2%} different"
+            if still and wrong < 0.002 and c - b < max(0.03, 2.5 * (b - a)):
+                self._trust, self.trust_note = True, f"used, {times}"
+            else:
+                self.trust_note = f"not used, {times}"
+        else:
+            self.trust_note = f"not used, it gave {'nothing' if other is None else other.shape} for {before.shape}"
+        if self._trust is None and self._tries >= self.TRIES:
+            self._trust = False
+        return after
 
     def _without_tags(self, shot: np.ndarray, area: dict):
         """Where a number tag can be seen in the picture, put back what was there before. The system is asked to leave our
@@ -733,5 +791,11 @@ def make_eye(picture=None) -> Eye:
     if sys.platform == "darwin":
         from .mac_reader import MacReader
         from .mac_tree import MacTree
-        return Eye(tree=MacTree(), make_reader=MacReader)
+        eye = Eye(tree=MacTree(), make_reader=MacReader)
+        try:
+            from .mac_screen import Others
+            eye.others = Others().picture
+        except (ImportError, OSError, AttributeError) as e:  # a macOS without these calls
+            eye.trust_note = f"not used, because of {e!r}"
+        return eye
     return Eye()

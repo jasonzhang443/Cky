@@ -214,6 +214,7 @@ def steady_numbers(eye, runner, window) -> tuple[bool, str]:
         overlay.setMask(QRegion(-9, -9, 1, 1))  # before it first shows, or one black frame gets through
     bridge.draw.connect(draw)
     eye.tags = overlay.tags
+    eye.drawn = lambda: bool(overlay.shapes)
     numbers = Numbers(eye.scene, bridge.draw.emit)
 
     def wait(seconds):
@@ -247,7 +248,7 @@ def steady_numbers(eye, runner, window) -> tuple[bool, str]:
         numbers.hide()
         wait(0.1)
         overlay.close()
-        eye.tags = lambda: ([], (0, 0, 0))
+        eye.tags, eye.drawn = lambda: ([], (0, 0, 0)), lambda: False
 
 
 class Quiet:
@@ -416,6 +417,9 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             step = "a number"
             steady, how = steady_numbers(eye, r, window)
             note(steady, "numbers stay in place", how)
+            if eye.trust_note:
+                lines.append(f"      a picture without {NAME}'s own windows: {eye.trust_note}")
+                print(lines[-1], flush=True)
         from .ear import Microphone, microphones
         waits, trouble, heard, plugged_in = [], [], False, microphones()
         for _ in range(10 if plugged_in else 0):  # the sound itself is thrown away

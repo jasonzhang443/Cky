@@ -27,6 +27,7 @@ from .session import Session
 from .settings_window import SettingsWindow
 from .speaker import Speaker
 from .taught import Taught
+from .timers import Timers
 from .ui import Bar, Bridge, Cursor, Overlay, pixels
 from .voice import Voice
 
@@ -45,6 +46,7 @@ def main() -> int:
     eye.fps = settings.watch_fps
     overlay.area = lambda: eye.area
     eye.tags = overlay.tags
+    eye.drawn = lambda: bool(overlay.shapes) or cursor is not None and cursor.isVisible()
     eye.on_error = ui.failed.emit
     eye.ignore = lambda: [box for box in (bar.box, window.box, guide.box) if box]
 
@@ -62,7 +64,7 @@ def main() -> int:
     class Screenside:
         status, said, reply, failed = ui.status.emit, ui.said.emit, ui.reply.emit, ui.failed.emit
         busy, draw, ask, settings = ui.busy.emit, ui.draw.emit, ui.ask.emit, ui.settings.emit
-        beep = ui.beep.emit
+        beep, appear = ui.beep.emit, ui.appear.emit
 
     looks = Looks(data_dir() / "look.json", ui.look.emit, QFontDatabase.families())
     taught = Taught(data_dir() / "taught.json")
@@ -72,6 +74,7 @@ def main() -> int:
     session.numbers = Numbers(eye.scene, ui.draw.emit)
     session.lookout = Lookout(eye.scene, session.spotted)
     ui.beep.connect(app.beep)
+    ui.appear.connect(lambda: bar.isVisible() or bar.show())
     if hands.pointer:
         cursor = Cursor()
         ui.glide.connect(cursor.glide)
@@ -398,6 +401,7 @@ def main() -> int:
         bar.show_status(opening)
         opened = time.monotonic()
         first.start()
+        session.timers = session.timers or Timers(data_dir() / "timers.json", session.due)
         if settings.listen_at_start:
             voice.set_on(True)
 

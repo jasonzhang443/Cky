@@ -29,6 +29,7 @@ class Session:
         self.pictures = lambda on: None  # switches pictures for Claude on or off
         self.numbers = None              # numbers on what can be clicked (numbers.py)
         self.reading = None              # reads the screen out loud (reading.py)
+        self.timers = None               # timers and reminders (timers.py)
         self.lookout = None              # waits for words on the screen (lookout.py)
         self.shut = False                # true while nothing may be asked at all (guard.py)
         self.dictation = None            # while what is said gets typed
@@ -240,6 +241,10 @@ class Session:
             self.ui.said(text)
             self.ui.reply(done)
             return True
+        if self.timers and (done := self.timers.said(text)):
+            self.ui.said(text)
+            self.ui.reply(done)
+            return True
         if self.lookout and (done := self.lookout.said(text)):
             self.ui.said(text)
             self.ui.reply(done)
@@ -293,6 +298,13 @@ class Session:
         self.ui.beep()
         self._tell(text)
         return True
+
+    def due(self, text: str) -> bool:
+        """A timer is up. This shows the bar if it was closed, but turns on neither the microphone nor the watcher."""
+        if self._awaiting or self.shut:
+            return False
+        self.ui.appear()
+        return self.spotted(text)
 
     def notes(self) -> str:
         return self.taught.for_claude() if self.taught else ""

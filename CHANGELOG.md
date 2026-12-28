@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.13.0
+- Timers and reminders, without Claude: "Set a timer for 10 minutes for the pasta", "Remind me at 3 pm to call Ada", "Remind me in half an hour to stretch". When one is due, the bar opens, beeps and says what it was for. "How much time is left?" lists them, "Cancel the pasta timer" ends one. They go on while the bar is closed and are kept on this computer for the next start.
+- Mac: macOS 15 shows Cky its own pointer and shapes, even though it is asked not to. Where that is so, words under them could be misread. Cky now takes the picture without its own windows, after checking on each start that this gives the same picture as the ordinary way. If it does not, or takes much longer, the ordinary way stays in use. The self-test says which one is used. Not yet tested on a Mac.
+
 ## 0.12.0
 - "Read this to me" reads the text on the screen out loud with the computer's own voice, without Claude. It picks the column with the most sentences, or the one under the mouse pointer, and leaves out menus, side boxes and reference numbers. "Read from" and some words starts there, and "read 12 to me" at that number while numbers are shown. "Keep reading" goes on after a stop or after scrolling down. Every few sentences there is a short pause in which Cky can hear "stop". Escape twice ends it at any time. It reads what is on the screen, so for a long page you scroll in between.
 - Self-test: it says how long each step takes from a change on the screen to the text: taking the picture, comparing it, finding the lines and reading them.
