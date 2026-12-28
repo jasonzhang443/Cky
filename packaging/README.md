@@ -24,6 +24,10 @@ Nothing here needs a paid account. To get rid of the warnings:
 
 Without a paid certificate, macOS ties the permissions a person gave to one exact build, so every update would lose them. `CKY_MAC_CERT` names a file with a self-made certificate and its key. Signing every release with the same one is meant to let macOS see updates as the same app. **Keep that file secret, and never replace it.** On GitHub it goes in the secret `CKY_MAC_CERT`.
 
+## Before publishing
+
+`python packaging/verify.py dist/*` opens the finished files. It checks that `personal_account.py` and keys are not in there, that Claude Code is the very file Anthropic published (compared with PyPI), and that the notices in `licenses` came along.
+
 ## Decisions
 
 - The app is a small program (`launcher.c`) around a normal Python, not PyInstaller. macOS shows permissions under the app's own name, and both systems can be built on one machine.

@@ -132,6 +132,7 @@ def copy_app(target: Path, personal: bool) -> None:
         shutil.copy2(get_speech() / name, speech / name)
     for name in ("sitecustomize.py", "av.py"):
         shutil.copy2(HERE / name, target)
+    shutil.copytree(HERE / "licenses", target / PACKAGE / "licenses")
     if (ROOT / "LICENSE").exists():
         shutil.copy2(ROOT / "LICENSE", target / PACKAGE / "LICENSE")
 

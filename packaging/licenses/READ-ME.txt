@@ -1,0 +1,36 @@
+What the installed Cky contains, and under which terms
+
+Cky itself is under the MIT License (LICENSE, in the folder above this one). The parts below belong to others. Most Python
+packages have their license in their own "...dist-info" folder next to Cky's.
+
+Claude Code
+  (c) Anthropic PBC. All rights reserved. Included as Anthropic published it, in the Python package claude-agent-sdk.
+  It is not open source. Your use of it is subject to Anthropic's terms: https://code.claude.com/docs/en/legal-and-compliance
+  Commercial Terms: https://www.anthropic.com/legal/commercial-terms
+  Consumer Terms: https://www.anthropic.com/legal/consumer-terms
+  Cky is an independent project. Anthropic did not make it and does not endorse it.
+
+Qt and PySide6
+  (c) The Qt Company Ltd. and others. Used under the GNU LGPL version 3 (LGPL-3.txt, GPL-3.txt). Unchanged.
+  They are separate library files, which you may replace with your own build.
+  Source: https://download.qt.io/official_releases/qt/ and https://download.qt.io/official_releases/QtForPython/
+
+OpenCV, with FFmpeg and other libraries inside
+  OpenCV is under the Apache License 2.0 (Apache-2.0.txt). FFmpeg is under the GNU LGPL or GPL, depending on how it was
+  built, and the Mac version comes with x265, which is under the GNU GPL version 2 or later (GPL-2.txt, GPL-3.txt).
+  All notices: cv2/LICENSE-3RD-PARTY.txt. Unchanged.
+  Source and build steps: https://github.com/opencv/opencv-python, https://ffmpeg.org/download.html and
+  https://bitbucket.org/multicoreware/x265_git
+
+Text recognition models (PP-OCRv6), from PaddleOCR through RapidOCR
+  Apache License 2.0. https://github.com/PaddlePaddle/PaddleOCR and https://github.com/RapidAI/RapidOCR
+
+Speech model (Whisper base.en)
+  MIT License, (c) OpenAI, converted by SYSTRAN. https://github.com/openai/whisper and https://huggingface.co/Systran/faster-whisper-base.en
+
+ctranslate2, onnxruntime, tokenizers and pyobjc
+  MIT License: (c) OpenNMT and SYSTRAN, (c) Microsoft Corporation, (c) Ronald Oussoren and others. tokenizers: Apache License 2.0,
+  (c) Hugging Face.
+
+Python
+  (c) Python Software Foundation, PSF License. https://docs.python.org/3.12/license.html

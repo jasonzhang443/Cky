@@ -55,6 +55,25 @@ def compress(raw: Path, out: Path) -> None:
         dst.write(koly)
 
 
+def unpack(image: Path, raw: Path) -> None:
+    """The disk inside an image made by compress, whose checksum has to be right."""
+    with image.open("rb") as src, raw.open("wb") as dst:
+        src.seek(-512, 2)
+        at, size = struct.unpack_from(">QQ", src.read(512), 216)
+        src.seek(at)
+        table = plistlib.loads(src.read(size))["resource-fork"]["blkx"][0]["Data"]
+        crc = 0
+        for i in range(struct.unpack_from(">I", table, 200)[0]):
+            kind, _, _, _, at, size = struct.unpack_from(">IIQQQQ", table, 204 + 40 * i)
+            if kind != 0xFFFFFFFF:
+                src.seek(at)
+                block = src.read(size) if kind == 1 else lzma.decompress(src.read(size))
+                crc = zlib.crc32(block, crc)
+                dst.write(block)
+        if crc != struct.unpack_from(">I", table, 72)[0]:
+            raise ValueError(f"{image.name} is damaged")
+
+
 def clear_unknown_types(raw: Path) -> int:
     """xorriso marks every file with the type "????". macOS shows that as extra Finder information, which a signed app
     may not have. This walks the catalog of the Mac (HFS+) side of the disk and clears it. Links have a type of their
