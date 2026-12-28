@@ -26,7 +26,7 @@ Photos, charts, a whole page. Just ask.
 
 ### Let it watch for you
 
-"Tell me when you see a boat."
+"Tell me when you see a boat." To wait for a word on the screen, say "Tell me when it says Done". That works without Claude.
 
 <img src="docs/media/watch.gif" width="100%" alt="Cky watches a harbor camera and says when a sailing boat comes in">
 
