@@ -19,6 +19,7 @@ from .guard import KEYS, Guard
 from .guide import Guide
 from .hands import Hands, Watcher
 from .look import Looks, skin
+from .lookout import Lookout
 from .runner import Runner
 from .session import Session
 from .settings_window import SettingsWindow
@@ -57,12 +58,15 @@ def main() -> int:
     class Screenside:
         status, said, reply, failed = ui.status.emit, ui.said.emit, ui.reply.emit, ui.failed.emit
         busy, draw, ask, settings = ui.busy.emit, ui.draw.emit, ui.ask.emit, ui.settings.emit
+        beep = ui.beep.emit
 
     looks = Looks(data_dir() / "look.json", ui.look.emit, QFontDatabase.families())
     taught = Taught(data_dir() / "taught.json")
     window = SettingsWindow(settings, looks, taught)
     guide = Guide(settings)
     session, cursor = Session(runner, Screenside, timings, looks, taught), None
+    session.lookout = Lookout(eye.scene, session.spotted)
+    ui.beep.connect(app.beep)
     if hands.pointer:
         cursor = Cursor()
         ui.glide.connect(cursor.glide)
@@ -203,6 +207,7 @@ def main() -> int:
             voice.set_on(False)
             bar.hide()
             eye.on.clear()
+            session.lookout.clear()  # nothing is read while the bar is closed
         else:
             bar.show()
             eye.on.set()

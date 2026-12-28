@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.9.0
+- "Tell me when it says Done": Cky watches the screen for those words, then beeps and says so on the bar. "Tell me when it no longer says Uploading" waits until they are gone, and "Done or Failed" waits for either. It needs no Claude, sends nothing and only tells. "What are you watching for?" lists it, and "stop" ends it, or closing the bar. When it isn't about exact words, such as "tell me when the download is finished", it goes to Claude as before.
+- Self-test: before every click, scroll and key press it checks that its practice window is on top there, or has the keyboard. If another window is in the way, it stops and says so instead of acting on that one.
+
 ## 0.8.1
 - Scrolling: when an app ignores a scroll from Cky's own pointer, Cky does it again with yours. Before, any change on the screen, such as a blinking text cursor, counted as proof that the first one had worked, so nothing scrolled and Cky went on. Now only movement at the place itself counts. On a web page on a test machine, Cky noticed all 57 scrolls that moved the page, and never saw one that hadn't happened. This stopped the self-test of 0.8.0 on a Mac at scrolling.
 - Self-test: its part with Claude used to send what was on the screen, also outside the practice window. Now Claude gets only the practice window, as that window draws itself, so other windows can't be in it, not even one lying over it.

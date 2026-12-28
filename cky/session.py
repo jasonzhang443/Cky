@@ -24,6 +24,7 @@ class Session:
         self._back, self._back_at = None, 0.0  # what "undo that" takes back: steps, "taught" or "model"
         self._acts = 0
         self.pictures = lambda on: None  # switches pictures for Claude on or off
+        self.lookout = None              # waits for words on the screen (lookout.py)
         self.shut = False                # true while nothing may be asked at all (guard.py)
         self.dictation = None            # while what is said gets typed
         self.on_dictation = lambda on: None  # tells the microphone
@@ -205,7 +206,7 @@ class Session:
         return True
 
     def learn(self, text: str) -> bool:
-        """Learns, forgets or lists what the person taught us, if that is what was asked."""
+        """Learns, forgets or lists what the person taught us, or watches for words, if that is what was asked."""
         if not self.taught or self._awaiting:
             return False
         said = commands.said_to_us(text)
@@ -214,6 +215,10 @@ class Session:
             self.ui.said(text)
             self.ui.reply("Claude can see pictures on your screen while it works." if said in commands.PICTURES_ON else
                           "Claude no longer gets pictures, only words. Say “you can see pictures” to change that.")
+            return True
+        if self.lookout and (done := self.lookout.said(text)):
+            self.ui.said(text)
+            self.ui.reply(done)
             return True
         try:
             done = self.taught.said(text)
@@ -225,6 +230,14 @@ class Session:
         self.ui.reply(done)
         if self.taught.changed():
             self._can_take_back("taught")
+        return True
+
+    def spotted(self, text: str) -> bool:
+        """The lookout has news. An open question comes first, so then it is told a little later."""
+        if self._awaiting or self.shut:
+            return False
+        self.ui.reply(text)
+        self.ui.beep()
         return True
 
     def notes(self) -> str:
@@ -253,8 +266,11 @@ class Session:
         ms = self.timings.add("local_command", started)
         self.ui.reply(f"Done in {ms / 1000:.2f} s")
 
-    def stop(self, why: str):
+    def stop(self, why: str, watching: bool = False):
+        """watching: go on waiting for words on the screen, which is no act."""
         self.runner.hands.halt()
+        if self.lookout and not watching:
+            self.lookout.clear()
         self.end_dictation()
         self.runner.clear_approval()
         with self._lock:
@@ -278,7 +294,7 @@ class Session:
         if self.working and not self._awaiting and not self.runner.hands.stop.is_set():
             self.stop("I paused so that we don't both type. Say “continue” when you want me to carry on."
                       if self.is_busy and self.runner.hands.pointer is not None else "You have control. Say “continue” when you want me to carry on." if self.is_busy
-                      else "Stopped. You have control.")
+                      else "Stopped. You have control.", watching=True)
 
     def can_be_stopped(self, hears) -> bool:
         """Asked before every act. Without working stop keys, nothing acts, and the work ends here."""

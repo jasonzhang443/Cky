@@ -13,6 +13,7 @@ if sys.platform != "win32" and not os.environ.get("DISPLAY"):
     pytest.skip("no display", allow_module_level=True)
 
 from cky.check import Practice
+from cky.lookout import Lookout
 from cky.eye import make_eye
 from cky.hands import Hands, Stopped, Watcher
 from cky.runner import Runner
@@ -170,3 +171,19 @@ def test_settles_quickly_next_to_a_spinner(eye):
         w.kill()
         w.wait()
         time.sleep(0.3)
+
+
+def test_tells_when_words_show_up_on_the_real_screen(desk, eye):
+    w, r = desk
+    told = []
+    look = Lookout(eye.scene, lambda text: told.append((text, time.perf_counter())))
+    before = len(eye.scene.matches("Seats confirmed"))
+    assert not before
+    assert "I'll tell you" in look.said("Tell me when it says Seats confirmed")
+    r.run([{"do": "click", "target": "Continue"}, {"do": "click", "target": "Confirm seats"}])
+    clicked = w.expect("clicked", "Confirm seats")
+    end = time.monotonic() + 5
+    while not told and time.monotonic() < end:
+        time.sleep(0.01)
+    assert told and told[0][0] == "“Seats confirmed” is on the screen now."
+    print(f"told {(told[0][1] - clicked) * 1000:.0f} ms after it showed up")

@@ -4,6 +4,7 @@ With --view it also prints a picture of itself whenever it looks different. The 
 else on the screen can be in it.
 """
 import base64
+import os
 import sys
 import time
 from PySide6.QtCore import QBuffer, Qt, QTimer
@@ -85,5 +86,5 @@ if "--view" in sys.argv:
     drawing = QTimer(interval=40, timeout=view)
     drawing.start()
 at = w.frameGeometry()
-say("ready", f"{at.width()}x{at.height()} at {at.x()},{at.y()}")
+say("ready", f"{at.width()}x{at.height()} at {at.x()},{at.y()}", os.getpid())
 app.exec()

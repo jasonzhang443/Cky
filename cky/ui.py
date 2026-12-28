@@ -266,6 +266,7 @@ class Bridge(QObject):
     status = Signal(str)
     said = Signal(str)
     reply = Signal(str)
+    beep = Signal()
     failed = Signal(str)
     busy = Signal(bool)
     draw = Signal(list)

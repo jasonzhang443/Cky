@@ -1,7 +1,7 @@
 """Tests the app on this computer and writes a short report. Run: python -m cky.check
 
-It opens its own practice window and only works inside that window. Please leave the mouse alone
-while it runs. The report holds timings and pass/fail lines, and nothing from your screen.
+It opens its own practice window and only works inside that window. If another window lies over the place where it wants
+to act, or has the keyboard, it stops and says so. Please leave the mouse alone while it runs. The report holds timings and pass/fail lines, and nothing from your screen.
 Claude gets only the practice window, as that window draws itself, and never the screen.
 """
 import base64
@@ -27,7 +27,7 @@ class Practice:
                                   stdout=subprocess.PIPE, encoding="utf-8")
         self.q, self.view = queue.Queue(), None
         threading.Thread(target=self._listen, daemon=True).start()
-        self.place = ""
+        self.place, self.pid = "", None
         self.expect("ready", timeout=20)
 
     def _listen(self):
@@ -57,7 +57,7 @@ class Practice:
             except queue.Empty:
                 break
             if e[0] == "ready":
-                self.place = e[1]
+                self.place, self.pid = e[1], int(e[2])
             if e[0] == kind and value in (None, e[1]):
                 return float(e[2])
         raise AssertionError(f"never saw {kind} {value or ''}")
@@ -65,6 +65,92 @@ class Practice:
     def close(self):
         self.p.kill()
         self.p.wait()
+
+
+def whose() -> tuple:
+    """Two functions that give the process whose window is at a point, and the one that has the keyboard."""
+    if sys.platform == "win32":
+        from .windows_pointer import Pointer
+        p = Pointer()
+
+        def owner(window):
+            return p._process(window) if window else None
+        return lambda x, y: owner(p._under(x, y)[0]), lambda: owner(p.front())
+    if sys.platform == "darwin":
+        from .mac_pointer import Pointer
+        p = Pointer()
+        return lambda x, y: p._at(x, y)[0], p.front
+    return None, None
+
+
+class Fence:
+    """Lets nothing be clicked, scrolled or typed unless the practice window is what gets it."""
+
+    def __init__(self, hands, ours, at, front):
+        self.hands, self.ours, self.at, self.front = hands, ours, at, front   # ours() gives the window's process
+        self.refused = ""
+        self._place = None  # where an act is going on, or "keys"
+        self._check, hands.check = hands.check, self.check
+        for name in ("click", "drag", "scroll"):
+            setattr(hands, name, self._at_place(getattr(hands, name), name))
+            if hands.pointer:
+                setattr(hands.pointer, name, self._last_look(getattr(hands.pointer, name)))
+        for name in ("press", "type"):
+            setattr(hands, name, self._with_keys(getattr(hands, name)))
+
+    def look(self, place):
+        if place == "keys":
+            fine, what = self.front() == self.ours(), "Another window has the keyboard"
+        else:
+            fine, what = self.at(*place) == self.ours(), f"Another window covers the practice window at {place[0]:.0f},{place[1]:.0f}"
+        if not fine:
+            self.refused = f"{what}, so nothing was done there. Close or move it, then run this again"
+            raise ValueError(self.refused)
+
+    def check(self):
+        self._check()
+        if self._place:
+            self.look(self._place)
+
+    def _during(self, place, act, *args, **more):
+        before, self._place = self._place, place
+        try:
+            return act(*args, **more)
+        finally:
+            self._place = before
+
+    def _at_place(self, act, name):
+        def fenced(*args, **more):
+            if name == "scroll":
+                direction, amount, *at = args
+                at = at[0] if at else more.get("at")
+                if not at:
+                    at = self.hands.pointer.middle() if self.hands.pointer else tuple(self.hands.mouse.position)
+                args, more = (direction, amount, at), {}
+                if not at:
+                    raise ValueError("there is no window to scroll in")
+            else:
+                at = args[:2]
+            if name == "drag":
+                self.look(args[2:4])
+            self.look(at)
+            return self._during(at, act, *args, **more)
+        return fenced
+
+    def _last_look(self, act):
+        """The pointer takes a moment to get there, so once more just before it acts."""
+        def fenced(x, y, *args, **more):
+            self.look((x, y))
+            return act(x, y, *args, **more)
+        return fenced
+
+    def _with_keys(self, act):
+        def fenced(*args, **more):
+            if self.hands.pointer:
+                self.hands.pointer.focus()
+            self.look("keys")
+            return self._during("keys", act, *args, **more)
+        return fenced
 
 
 class Quiet:
@@ -150,6 +236,8 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
     eye.on.set()
     eye.start()
     window = Practice()
+    at, front = whose()
+    fence = Fence(hands, lambda: window.pid, at, front) if at else None
     try:
         found = eye.wait_for("Continue", 20, hands.stop)
         note(found, "the live watcher reads the practice window", f"on a screen of {eye.width}x{eye.height}")
@@ -185,6 +273,7 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
                  f"borrowed for: {', '.join(borrowed) or 'nothing'}")
             spot = eye.scene.matches("Flash")[0]
             if sys.platform == "darwin":
+                fence.look((spot.x, spot.y))
                 pid, over, _ = hands.pointer._at(spot.x, spot.y)
                 hands.pointer._mouse(pid, over, spot.x, spot.y, "left", 1, "")
                 try:
@@ -270,7 +359,7 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
                 note(True, "Claude timings in ms", json.dumps(stages.ms))
                 b.close()
     except (AssertionError, ValueError, subprocess.TimeoutExpired) as e:
-        note(False, "stopped early", str(e))
+        note(False, "stopped early", fence.refused if fence and fence.refused else str(e))
         what, at, when = last  # numbers only, nothing that was read from the screen
         lines.append(f"      screen {eye.width}x{eye.height} at {eye.area['left']},{eye.area['top']}, practice window {window.place}, "
                      f"last {what} at {f'{at[0]:.0f},{at[1]:.0f}' if at else 'no place'}, the screen "

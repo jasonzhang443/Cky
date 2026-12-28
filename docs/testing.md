@@ -11,7 +11,7 @@ Cky is in beta. This page says what we have seen working, where, and what nobody
 | **Linux** | The automatic tests pass on a virtual desktop. | Linux is not a supported system: apps can't be opened by name. |
 | **Claude** | The connection, against a stand-in for Claude, and with the real Claude on the Mac above. The add-on on Linux, with the real Claude Code and a stand-in for Claude. Pictures of the screen, and blanking out labeled password fields, on Linux with a stand-in for Claude, and on the Mac above with the real Claude. | Pictures on a Windows PC, and in everyday apps. The API key route with a real key. The add-on with a real Claude account, on a Mac or on a Windows PC. |
 
-To test your own computer, double-click `Test Cky.bat`, or run `Test Cky.command` the way you start the app. It takes about a minute, works only in its own practice window, sends Claude a picture and the text of that window only, and saves `check-report.txt` with timings and nothing from your screen. Reports are welcome as [issues](../../../issues).
+To test your own computer, double-click `Test Cky.bat`, or run `Test Cky.command` the way you start the app. It takes about a minute, works only in its own practice window, stops if another window is in the way, sends Claude a picture and the text of that window only, and saves `check-report.txt` with timings and nothing from your screen. Reports are welcome as [issues](../../../issues).
 
 ## The clips on the project page
 
