@@ -49,8 +49,7 @@ jobs:
           codesign -d -r- /Applications/Cky.app
       - name: Load every part
         run: /Applications/Cky.app/Contents/MacOS/Cky -m cky.parts
-      - name: Self-test (GitHub's Macs may not allow screen or mouse control)
-        continue-on-error: true
+      - name: Self-test
         run: |
           mkdir pictures
           (while sleep 2; do screencapture -x "pictures/$(date +%H%M%S).png"; done) &
@@ -61,7 +60,7 @@ jobs:
           cp ~/Library/Application\ Support/Cky/check-report.txt . || true
           exit $result
       - name: Start it
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() }} # also when the self-test failed
         run: |
           open /Applications/Cky.app
           sleep 25
