@@ -29,6 +29,7 @@ class Session:
         self.pictures = lambda on: None  # switches pictures for Claude on or off
         self.numbers = None              # numbers on what can be clicked (numbers.py)
         self.reading = None              # reads the screen out loud (reading.py)
+        self.quick = None                # sums, units and dates (quick.py)
         self.timers = None               # timers and reminders (timers.py)
         self.lookout = None              # waits for words on the screen (lookout.py)
         self.shut = False                # true while nothing may be asked at all (guard.py)
@@ -110,6 +111,7 @@ class Session:
                 text = text if steps else "Undo the last thing that was done for me, and only that."
             else:
                 picked = self.numbers.steps(text) if self.numbers else None
+                picked = picked or (self.quick.steps(text) if self.quick else None)
                 steps = picked or self._last if picked or said in commands.AGAIN else commands.parse(text, self.runner.apps.find,
                                                                                   lambda words: len(self.runner.eye.scene.matches(words)))
             if steps:
@@ -253,6 +255,11 @@ class Session:
             done = self.taught.said(text)
         except (ValueError, OSError) as e:
             done = str(e)
+        if done is None and self.quick and not self.working and (answer := self.quick.said(text)):
+            self.ui.said(text)
+            self._did_locally = [*self._did_locally[-9:], f"answered “{text}” with “{answer}”"]
+            self.reply(answer)
+            return True
         if done is None:
             return False
         self.ui.said(text)

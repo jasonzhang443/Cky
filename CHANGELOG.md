@@ -2,6 +2,9 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.14.0
+- Sums, units, the time and dates are answered at once on the computer, without Claude: "What's 15% of 240?", "What's a 20% tip on 45?", "72 Fahrenheit in Celsius", "How many days until Friday?", "What's the date in 3 weeks?". "Times 3" goes on with the last result for two minutes, and "Type the answer" writes it where the text cursor is. Anything it is not sure about goes to Claude as before, currencies and the time in other cities among them.
+
 ## 0.13.0
 - Timers and reminders, without Claude: "Set a timer for 10 minutes for the pasta", "Remind me at 3 pm to call Ada", "Remind me in half an hour to stretch". When one is due, the bar opens, beeps and says what it was for. "How much time is left?" lists them, "Cancel the pasta timer" ends one. They go on while the bar is closed and are kept on this computer for the next start.
 - Mac: macOS 15 shows Cky its own pointer and shapes, even though it is asked not to. Where that is so, words under them could be misread. Cky now takes the picture without its own windows, after checking on each start that this gives the same picture as the ordinary way. If it does not, or takes much longer, the ordinary way stays in use. The self-test says which one is used. Not yet tested on a Mac.

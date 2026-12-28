@@ -21,6 +21,7 @@ from .hands import Hands, Watcher
 from .look import Looks, skin
 from .lookout import Lookout
 from .numbers import Numbers
+from .quick import Quick
 from .reading import Reading
 from .runner import Runner
 from .session import Session
@@ -72,6 +73,7 @@ def main() -> int:
     guide = Guide(settings)
     session, cursor = Session(runner, Screenside, timings, looks, taught), None
     session.numbers = Numbers(eye.scene, ui.draw.emit)
+    session.quick = Quick()
     session.lookout = Lookout(eye.scene, session.spotted)
     ui.beep.connect(app.beep)
     ui.appear.connect(lambda: bar.isVisible() or bar.show())
