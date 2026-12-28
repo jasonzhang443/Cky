@@ -37,9 +37,25 @@ UninstPage uninstConfirm
 UninstPage instfiles
 
 !macro CloseApp
-  ; A running copy keeps its files locked. Only the app started from this folder is closed.
-  nsExec::Exec `powershell -NoProfile -Command "Get-Process ${NAME} -ErrorAction SilentlyContinue | Where-Object { $$_.Path -eq '$INSTDIR\${NAME}.exe' } | Stop-Process -Force; Start-Sleep -Milliseconds 700"`
+  ; A running copy keeps its files locked, and so do the Claude Code and the microphone process it started. Only programs
+  ; from this folder are closed. This asks Windows (CIM) where they are, because this installer is a 32-bit program, and
+  ; the PowerShell it gets can't see that for 64-bit programs by itself. The folder goes in a variable, since it may
+  ; hold an apostrophe.
+  System::Call 'kernel32::SetEnvironmentVariable(t "CKY_DIR", t "$INSTDIR\")'
+  nsExec::Exec `powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$env:CKY_DIR, 'OrdinalIgnoreCase') -and $$_.Name -notlike 'Uninstall*' } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
   Pop $0
+  ; Windows lets go of the files a moment later. If it never does, nothing else is touched.
+  StrCpy $1 0
+  ${DoWhile} ${FileExists} "$INSTDIR\${NAME}.exe"
+    Delete "$INSTDIR\${NAME}.exe"
+    IntOp $1 $1 + 1
+    ${If} $1 > 20
+      MessageBox MB_ICONSTOP "${NAME} is still open. Close it, then try again." /SD IDOK
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    Sleep 500
+  ${Loop}
 !macroend
 
 !macro RemoveProgram

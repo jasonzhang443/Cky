@@ -277,7 +277,6 @@ class Bridge(QObject):
     glide = Signal(list)
     tap = Signal()
     look = Signal(object)
-    seen = Signal(int, int, int, int)
     watching = Signal(bool)
     dictate = Signal(bool)
     settings = Signal(bool)
@@ -290,6 +289,7 @@ class Bar(QWidget):
     CHANGE_MS = 180  # how long a change of look takes
     ASIDE_MS = 4000  # after making room for the work, it goes back once nothing has needed the place for this long
     submitted, stopped, answered, moved = Signal(str), Signal(), Signal(bool), Signal(int, int)
+    page_clicked = Signal(str)  # the name of a missing permission
     mic_clicked, sign_in_clicked, quit_clicked, expand_clicked, settings_clicked, eye_clicked = (Signal() for _ in range(6))
 
     def __init__(self):
@@ -345,6 +345,7 @@ class Bar(QWidget):
         self.rows.addWidget(self.sign_in)
         for w in (self.stop, self.eye, self.approve, self.decline, self.sign_in):
             w.hide()
+        self.pages, self.shut = [], False  # shut: only the way out of that is shown (guard.py)
         self.setCursor(Qt.CursorShape.OpenHandCursor)  # it can be dragged by every place that is not a button or the field
         for w in (self.stop, self.approve, self.decline, self.sign_in, self.eye, self.expand, self.gear, self.close_button):
             w.setCursor(Qt.CursorShape.ArrowCursor)
@@ -577,6 +578,8 @@ class Bar(QWidget):
             self.submitted.emit(text)
 
     def _text(self, label: QLabel, text: str):
+        if self.shut:
+            return  # what it says now is more important than any news
         if label is self.message:
             self._word = None
         text = text if len(text) <= 700 else text[:700] + "…"
@@ -598,6 +601,39 @@ class Bar(QWidget):
 
     def show_failed(self, text):
         self._text(self.message, "⚠ " + text)
+
+    def show_shut(self, text: str, pages=()):
+        """Nothing works until the person has done this. pages: missing permissions, each with a button to its place."""
+        self.shut = False
+        self._text(self.said, "")
+        self._text(self.message, "⚠ " + text)
+        self.shut = True
+        self.show_question("")
+        for button in self.pages:
+            button.hide()
+            self.rows.removeWidget(button)
+            button.deleteLater()
+        self.pages = [QPushButton(f"Open {name} settings".replace("&", "&&"), objectName="connect") for name in pages]
+        for button, name in zip(self.pages, pages):
+            button.setCursor(Qt.CursorShape.ArrowCursor)
+            button.clicked.connect(lambda _=False, name=name: self.page_clicked.emit(name))
+            self.rows.addWidget(button)
+        self._usable(False)
+
+    def show_open(self):
+        self.shut = False
+        for button in self.pages:
+            button.hide()
+            self.rows.removeWidget(button)
+            button.deleteLater()
+        self.pages = []
+        self._text(self.message, "")
+        self._usable(True)
+
+    def _usable(self, on: bool):
+        for w in (self.mark, self.entry, self.eye):
+            w.setEnabled(on)
+        self._fit()
 
     def set_watching(self, on: bool):
         """The eye is there for as long as Claude can be given pictures."""
@@ -630,6 +666,10 @@ class Bar(QWidget):
         self.mark.set_mode("working" if self.working else self.mic)
 
     def show_question(self, summary: str):
+        if self.shut:
+            summary = ""
+        self.question.setText("")
+        self.question.hide()
         self._text(self.question, f"OK to do this? {summary}" if summary else "")
         self.approve.setVisible(bool(summary))
         self.decline.setVisible(bool(summary))

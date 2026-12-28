@@ -143,6 +143,13 @@ class Listener:
         self._started.wait(3)
         return bool(self.ok)
 
+    def works(self) -> bool:
+        if not self.ok or not self._thread.is_alive():
+            return False
+        if not Q.CGEventTapIsEnabled(self.tap):  # macOS pauses one that was slow, and then this is enough
+            Q.CGEventTapEnable(self.tap, True)
+        return bool(Q.CGEventTapIsEnabled(self.tap))
+
     def _run(self):
         moves = (Q.kCGEventMouseMoved, Q.kCGEventLeftMouseDragged, Q.kCGEventRightMouseDragged)
         downs = {Q.kCGEventLeftMouseDown: Button.left, Q.kCGEventRightMouseDown: Button.right}

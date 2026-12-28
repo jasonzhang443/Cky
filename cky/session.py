@@ -1,4 +1,5 @@
 """Decides what happens with each phrase: stop, answer an approval, run locally, or ask the model."""
+import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -6,6 +7,10 @@ from contextlib import contextmanager
 from . import commands
 from .dictation import HOW, Dictation, asks_to_start
 from .hands import Stopped
+
+DEAF = ("I stopped, because the stop keys don't reach me right now. "
+        + ("An app that runs as administrator may be in front. Click another window, then ask again."
+           if sys.platform == "win32" else "Quit and start the app again."))
 
 
 class Session:
@@ -19,6 +24,7 @@ class Session:
         self._back, self._back_at = None, 0.0  # what "undo that" takes back: steps, "taught" or "model"
         self._acts = 0
         self.pictures = lambda on: None  # switches pictures for Claude on or off
+        self.shut = False                # true while nothing may be asked at all (guard.py)
         self.dictation = None            # while what is said gets typed
         self.on_dictation = lambda on: None  # tells the microphone
         self.brain = None
@@ -37,6 +43,8 @@ class Session:
 
     # Input from the person
     def heard(self, text: str):
+        if self.shut:
+            return
         if (dictation := self.dictation) and not self._awaiting:
             return dictation.heard(text)
         with self._lock:
@@ -61,6 +69,8 @@ class Session:
             self.submit(text)
 
     def submit(self, text: str):
+        if self.shut:
+            return
         started = time.perf_counter()
         said = commands.said_to_us(text)
         if self._awaiting:
@@ -115,6 +125,11 @@ class Session:
             self.answer(False)  # after passing it on, so the model gets the refusal and the new words together
 
     # Dictation
+    def shut_down(self):
+        """Ends all work, and takes no more."""
+        self.shut = True
+        self.stop("Stopped.")
+
     def start_dictation(self, text: str):
         self.ui.said(text)
         if self.working:
@@ -264,6 +279,13 @@ class Session:
             self.stop("I paused so that we don't both type. Say “continue” when you want me to carry on."
                       if self.is_busy and self.runner.hands.pointer is not None else "You have control. Say “continue” when you want me to carry on." if self.is_busy
                       else "Stopped. You have control.")
+
+    def can_be_stopped(self, hears) -> bool:
+        """Asked before every act. Without working stop keys, nothing acts, and the work ends here."""
+        if hears():
+            return True
+        self.stop(DEAF)
+        return False
 
     @property
     def answered(self) -> bool:

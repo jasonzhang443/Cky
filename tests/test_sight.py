@@ -118,8 +118,8 @@ def test_movement_shows_in_the_frames(seen):
     assert (steps > 5).sum() >= len(steps) - 1  # to the right, apart from one jump back to the start
     time.sleep(0.3)  # the ball rolls on
     assert len(pictures(seen.news())) >= 3
-    began = time.perf_counter()
-    assert seen.look(on(TRACK), 5, "change")[0]["text"] == "It changed." and time.perf_counter() - began < 1
+    # In something that always moves, the change is the jump back to the start, which can be a few seconds away.
+    assert seen.look(on(TRACK), 6, "change")[0]["text"] == "It changed."
 
 
 FILM = 110, 90, 960, 540

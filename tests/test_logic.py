@@ -144,6 +144,7 @@ class FakeEye:
 class FakeHands:
     def __init__(self):
         self.stop, self.did, self.stops = threading.Event(), [], 0
+        self.shut, self.stoppable = False, lambda: True
 
     def __getattr__(self, name):
         return lambda *a, **k: self.did.append((name, *a))
@@ -154,6 +155,13 @@ class FakeHands:
 
     def ready(self):
         self.stop.clear()
+
+    def check(self):
+        if self.shut or self.stop.is_set() or not self.can_be_stopped():
+            raise Stopped
+
+    def can_be_stopped(self):
+        return True
 
 
 class FakeUi:
@@ -520,3 +528,21 @@ def test_clicks_the_word_and_not_the_middle_of_the_line():
     assert 650 < aim(line, "contact") < 700 and 300 < aim(line, "Bayside") < 370
     assert aim(line, 12) == aim(line, "12") == aim(line, "Bayside Walks All walks Contact") == aim(line, "Contract") == 500
     assert aim(Item("button", "Save all files", 500, 40, 400, 20), "all") == 500
+
+
+def test_nothing_acts_without_the_stop_keys(s):
+    hears = []
+    hands = s.runner.hands
+    hands.can_be_stopped = lambda: s.can_be_stopped(lambda: not hears)
+    s.runner.run([{"do": "type", "text": "a"}, {"do": "open", "target": "notes"}])
+    done, opened = list(hands.did), list(s.runner.apps.__dict__.items())
+    hears.append("no longer")
+    for step in ({"do": "type", "text": "b"}, {"do": "open", "target": "mail"}, {"do": "switch", "target": "mail"},
+                 {"do": "click", "x": 5, "y": 5}):
+        hands.stop.clear()
+        with pytest.raises(Stopped):
+            s.runner.run([step], from_user=True)
+    assert [d for d in hands.did if d[0] in ("type", "click")] == [d for d in done if d[0] in ("type", "click")]
+    assert list(s.runner.apps.__dict__.items()) == opened
+    assert hands.stop.is_set()
+    assert any("stop keys" in str(line) for line in s.ui.log)

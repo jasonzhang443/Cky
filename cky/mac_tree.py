@@ -131,13 +131,21 @@ def takes_lines() -> bool:
     return focus is None or MacTree._get(focus, "AXRole") not in ("AXTextField", "AXComboBox")
 
 
-def missing_permissions() -> list[str]:
-    """Asks macOS for what is missing, which also lists the app in System Settings."""
+def missing_permissions(ask: bool = True, screen: bool = True) -> list[str]:
+    """What macOS does not allow yet. With ask it shows its own question, which also lists the app in System Settings.
+    Listening to the keys needs no permission of its own when Accessibility is on."""
     import Quartz
     missing = []
-    if not AS.AXIsProcessTrustedWithOptions({AS.kAXTrustedCheckOptionPrompt: True}):
+    if not AS.AXIsProcessTrustedWithOptions({AS.kAXTrustedCheckOptionPrompt: ask}):
         missing.append("Accessibility")
-    if not Quartz.CGPreflightScreenCaptureAccess():
-        Quartz.CGRequestScreenCaptureAccess()
+    if screen and not Quartz.CGPreflightScreenCaptureAccess():
+        if ask:
+            Quartz.CGRequestScreenCaptureAccess()
         missing.append("Screen Recording")
     return missing
+
+
+# The page of each in System Settings
+PAGES = {name: f"x-apple.systempreferences:com.apple.preference.security?Privacy{page}"
+         for name, page in (("Accessibility", "_Accessibility"), ("Screen Recording", "_ScreenCapture"),
+                            ("Privacy & Security", ""))}

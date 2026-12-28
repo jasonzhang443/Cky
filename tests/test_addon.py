@@ -137,3 +137,28 @@ def test_start_opens_the_persons_own_claude_code(pair, tmp_path):
     assert "claude-code\n" in out and "no records: 1" in out and "[server:cky]" in out and "[]" in out and "[sonnet]" in out
     config = json.loads(Path(out.split("[--mcp-config]\n[")[1].split("]")[0]).read_text())
     assert config["mcpServers"]["cky"]["args"] == ["-m", "cky.addon"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="opens a window of its own there")
+def test_the_app_can_open_the_window(pair, tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    monkeypatch.setattr(addon, "claude_code", lambda: None)
+    assert "not installed" in addon.open_window()
+    monkeypatch.undo()
+    for name in ("HOME", "APPDATA"):  # the same as in pair, or this would open the real app
+        monkeypatch.setenv(name, str(tmp_path))
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    (folder / "claude").write_text(f'#!/bin/sh\necho "$@" > {tmp_path}/started\n')
+    (folder / "x-terminal-emulator").write_text('#!/bin/sh\nexec "$2"\n')
+    (folder / "open").write_text('#!/bin/sh\nexec "$1"\n')
+    for f in folder.iterdir():
+        f.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
+    assert addon.claude_code() == str(folder / "claude") and addon.open_window() == ""
+    end = time.monotonic() + 20
+    while not (tmp_path / "started").exists() and time.monotonic() < end:
+        time.sleep(0.05)
+    time.sleep(0.1)
+    assert "server:cky" in (tmp_path / "started").read_text()
+    assert pair.brain.connected

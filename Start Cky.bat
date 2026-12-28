@@ -9,11 +9,11 @@ if not "%UV%"=="uv" if not exist "%UV%" (
   echo Cky needs uv, a small tool that sets up Python for it. Installing it from astral.sh...
   powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/install.ps1 | iex" || goto failed
 )
-if not exist ".venv\ready-0.7.2" (
+if not exist ".venv\ready-0.7.3" (
   echo First start: downloading what Cky needs. This can take a few minutes.
   "%UV%" venv --quiet --allow-existing --python 3.12 .venv || goto failed
   "%UV%" pip install --python .venv\Scripts\python.exe -r requirements-windows.txt || goto failed
-  type nul > ".venv\ready-0.7.2"
+  type nul > ".venv\ready-0.7.3"
 )
 if "%MODULE%"=="cky" (
   start "" ".venv\Scripts\pythonw.exe" -m cky

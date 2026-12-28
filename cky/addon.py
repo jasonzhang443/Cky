@@ -9,6 +9,7 @@ import asyncio
 import json
 import os
 import secrets
+import shlex
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,7 @@ from . import NAME
 from .config import data_dir
 
 SERVER = "cky"
+GET_IT = "https://code.claude.com/docs/en/setup"
 PROTOCOL = "2025-06-18"  # channels do not register with the newest one
 OPENING = f"""You are now also {NAME}, the voice assistant on this computer. The user's requests come as
 <channel source="{SERVER}" request="..."> messages, each with the screen as it is then. Answer them only with the {SERVER} tools,
@@ -60,14 +62,53 @@ def _tell(text: str):
         print(text)
 
 
+def claude_code() -> str | None:
+    """Where this person's own Claude Code is, if they have installed it. Can take some seconds, so don't call it from the interface's thread."""
+    places = [Path.home() / ".local" / "bin", Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+    if found := shutil.which("claude") or shutil.which("claude", path=os.pathsep.join(map(str, places))):
+        return found
+    if sys.platform != "darwin":
+        return None
+    try:  # an app is not told where the person's terminal looks for programs
+        out = subprocess.run([os.environ.get("SHELL", "/bin/zsh"), "-lic", "command -v claude"], stdin=subprocess.DEVNULL,
+                             capture_output=True, text=True, timeout=10).stdout.split("\n")
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return next((line for line in reversed(out) if line.startswith("/") and os.access(line, os.X_OK)), None)
+
+
+def open_window() -> str:
+    """For the app: opens the person's own Claude Code with the add-on, in a window of its own. Returns "" or what went wrong.
+
+    Claude Code's own questions, and its sign-in if it needs one, are between it and the person. The app hears about
+    the connection through AddonBrain.on_change."""
+    if not claude_code():
+        return f"Claude Code is not installed yet. Get it from {GET_IT}, then try this again."
+    try:
+        if sys.platform == "win32":
+            start([])  # opens a window by itself
+            return ""
+        script = data_dir() / "Cky with Claude Code.command"
+        script.write_text(f"#!/bin/bash\ncd {shlex.quote(str(Path(__file__).parents[1]))} || exit 1\n"
+                          f"exec {shlex.quote(sys.executable)} -m cky.addon --start\n", "utf-8")
+        script.chmod(0o700)
+        if sys.platform == "darwin":
+            subprocess.run(["open", str(script)], check=True, timeout=20)
+        else:
+            subprocess.Popen(["x-terminal-emulator", "-e", str(script)], start_new_session=True)
+        return ""
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"The window for Claude Code did not open: {e}"
+
+
 def start(more: list[str]) -> int:
     """Opens the app if needed, then the Claude Code that this person installed, with the add-on switched on for this once.
 
     It is their own program with their own sign-in, in a window they can see. Nothing in it is changed or answered for them.
     """
-    program = shutil.which("claude") or shutil.which("claude", path=str(Path.home() / ".local" / "bin"))
+    program = claude_code()
     if not program:
-        _tell("Claude Code is not installed yet. Get it from https://code.claude.com/docs/en/setup and sign in, then start this again.")
+        _tell(f"Claude Code is not installed yet. Get it from {GET_IT} and sign in, then start this again.")
         return 1
     if not _app_is_open():
         if sys.platform == "darwin" and getattr(sys, "packaged", False):
@@ -108,6 +149,11 @@ class AddonBrain:
         self.connection, self._sending = None, threading.Lock()
         self._request, self._current, self._added = 0, None, []
         self._tools, self._listener, self._notes = {}, None, ""
+
+    @property
+    def connected(self) -> bool:
+        """Whether a person's own Claude Code does the thinking now."""
+        return self.connection is not None
 
     # The same calls as any brain. Called from any thread.
     def start(self):

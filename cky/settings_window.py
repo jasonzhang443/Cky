@@ -24,7 +24,7 @@ from .voice import LANGUAGES
 SWATCHES = {"Orange": "#f0713c", "Red": "#e5484d", "Pink": "#ec6cb0", "Purple": "#8b3df0", "Blue": "#3b82f6",
             "Teal": "#12a594", "Green": "#30a46c", "Yellow": "#f5c542", "White": "#ffffff", "Black": "#0b0b0d"}
 PLACES = [f"{down} {across}" for down in ("top", "middle", "bottom") for across in ("left", "center", "right")]
-MODELS = {"claude-opus-5-6": "Opus 5.6 (standard)", "claude-sonnet-5-6": "Sonnet 5.6 (faster, costs less)",
+MODELS = {"claude-sonnet-5-6": "Sonnet 5.6 (standard)", "claude-opus-5-6": "Opus 5.6 (for harder tasks, costs more)",
           "claude-haiku-5-5": "Haiku 5.5 (fastest, costs least)", "claude-fable-5-2": "Fable 5.2 (for the hardest tasks, costs most)"}
 EFFORTS = {"low": "Low (quickest)", "medium": "Medium", "high": "High (slower, more careful)"}
 SPEECH = {"tiny.en": "Quick", "base.en": "Balanced (standard)", "small.en": "Accurate (slower)"}
@@ -607,7 +607,7 @@ class SettingsWindow(QWidget):
         self._option("Model", "model", MODELS)
         self._option("Thinking", "effort", EFFORTS, "A change starts a new conversation with Claude. It waits until the present task is done.")
         self._flag("Let Claude see the screen", "pictures", "Photos, charts and things that move, only while it works for you. "
-                   "A frame shows what it sees. Off, it gets words only.")
+                   "An eye on the bar shows when it can. Off, it gets words only.")
         self._card("Account")
         self.account = self._hint("")
         self.connect_button, self.disconnect_button = QPushButton(account.BUTTON), QPushButton("Remove the key")

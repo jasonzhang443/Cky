@@ -3,22 +3,22 @@ import threading
 import time
 from dataclasses import fields
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QFontDatabase
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QFontDatabase
 from PySide6.QtWidgets import QApplication
 
 from . import NAME, account
 from . import brain as brains
 from .addon import AddonBrain
 from .apps import Apps, keep_consoles_hidden
-from .config import Settings, Timings, data_dir, host_app, key_names
+from .config import Settings, Timings, data_dir, host_app, key_names, macos_version
 from .dictation import HOW
 from .eye import make_eye
 from .focus import Focus
+from .guard import Guard, what_to_do
 from .hands import Hands, Watcher
 from .look import Looks, skin
 from .runner import Runner
-from .seen import Seen
 from .session import Session
 from .settings_window import SettingsWindow
 from .taught import Taught
@@ -38,8 +38,7 @@ def main() -> int:
     bar, overlay = Bar(), Overlay()
     eye, hands, apps = make_eye(), Hands(settings.own_pointer), Apps()
     eye.fps = settings.watch_fps
-    seen = Seen()
-    overlay.area = seen.area = lambda: eye.area
+    overlay.area = lambda: eye.area
     eye.on_error = ui.failed.emit
     eye.ignore = lambda: [box for box in (bar.box, window.box) if box]
 
@@ -81,7 +80,7 @@ def main() -> int:
         def agree() -> bool:
             yes = session.approval("Let Claude see parts of your screen as pictures while it works for you: photos, charts and "
                                    "things that move. Fields for passwords and card numbers are blanked out, "
-                                   "but one without a clear label can be missed. You can change this in the settings.")
+                                   "but one without a clear label can be missed. An eye on my bar shows when I can. You can change this in the settings.")
             if session.answered:  # no answer means that it is asked again another time
                 settings.pictures_agreed = yes
                 if yes:
@@ -90,13 +89,8 @@ def main() -> int:
                     pictures(False)
             return yes
         usual.sight.agree = agree
-    usual.sight.show = lambda box: ui.seen.emit(*box)
     usual.sight.watching = ui.watching.emit
     ui.watching.connect(bar.set_watching)
-    if sys.platform in ("win32", "darwin"):
-        ui.seen.connect(seen.show_part)
-    else:  # Linux can't keep our windows out of the live view, so there the frame would end up in the picture
-        ui.seen.connect(lambda *_: ui.status.emit("Claude is looking at the screen."))
 
     def pictures(on: bool):
         settings.pictures = on
@@ -127,7 +121,6 @@ def main() -> int:
         bar.set_look(look, new)
         window.set_look(look, new)
         overlay.wear(new)
-        seen.wear(new)
         if cursor:
             cursor.wear(new, look.motion)
             if before and any(getattr(before, f.name) != getattr(new, f.name) for f in fields(new) if f.name.startswith("pointer")):
@@ -155,6 +148,8 @@ def main() -> int:
     ui.account.connect(lambda ok: window.set_account(ok, bool(session.brain.connection)))
 
     def toggle_mic():
+        if not guard.open:
+            return
         voice.set_on(not voice.on.is_set())
 
     def dictate(on):
@@ -182,6 +177,8 @@ def main() -> int:
 
     def hotkey():
         # The same keys start a session and stop it.
+        if not guard.open:
+            return
         if session.working:
             session.stop("Stopped.")
         elif window.keys.catching:
@@ -200,9 +197,13 @@ def main() -> int:
         ui.account.emit(ok)
         return ok
 
+    def reconnect():
+        if guard.open:  # otherwise nothing is connected yet, or any more
+            session.brain.reconnect()
+
     def connected():
         check_account()
-        session.brain.reconnect()
+        reconnect()
         ui.status.emit("Connected to Claude. Ready.")
 
     # A sign-in can run out while the app is open, so any failure is a reason to look again.
@@ -245,7 +246,7 @@ def main() -> int:
         nonlocal waiting
         if waiting and not session.is_busy:
             waiting = False
-            session.brain.reconnect()
+            reconnect()
 
     def signed_out():
         try:
@@ -253,7 +254,7 @@ def main() -> int:
         except OSError as e:
             ui.failed.emit(str(e))
         check_account()
-        session.brain.reconnect()
+        reconnect()
 
     def show_settings(on=True):
         if on:
@@ -277,6 +278,8 @@ def main() -> int:
     window.gone.connect(focus.give_back)
 
     def typed(text):
+        if not guard.open:
+            return
         if session.change_look(text) or session.learn(text):
             return  # the keyboard stays here, for the next change
         focus.give_back()
@@ -303,25 +306,10 @@ def main() -> int:
                       lambda x, y: bar.covers(x, y) or window.covers(x, y),
                       settings.hotkey, ui.toggle.emit)
     watcher.ignore_keys = lambda: bar.typing or window.typing
-    session.brain.start()
+    hands.can_be_stopped = lambda: session.can_be_stopped(watcher.hears)
     threading.Thread(target=check_account, daemon=True).start()
     bar.show()
-    missing = []
-    if sys.platform == "darwin":
-        from .mac_tree import missing_permissions
-        missing = missing_permissions()
-    if missing:
-        # Without these the stop keys and take-over would not work, so nothing else starts.
-        bar.show_failed(f"macOS needs your permission first. In System Settings, open Privacy & Security, turn on "
-                        f"{' and '.join(missing)} for {host_app()}, then quit and start {NAME} again.")
-        bar.entry.setEnabled(False)
-        return app.exec()
-    watcher.start()
-    eye.start()
-    eye.on.set()
-    opening = f"Opening {NAME}…"
-    bar.show_status(opening)
-    opened = time.monotonic()
+    opening, opened, started = f"Opening {NAME}…", 0.0, False
 
     def first_look():
         """Ready means that the text on the screen has been read, which takes some seconds after a start."""
@@ -339,11 +327,46 @@ def main() -> int:
             ui.status.emit("Ready. Reading the screen can be slower for the first minutes, while macOS prepares its text reader.")
 
     first = QTimer(interval=100, timeout=first_look)
-    first.start()
-    if settings.listen_at_start:
-        voice.set_on(True)
+
+    def begin():
+        nonlocal opened, started
+        started = True
+        session.shut = False
+        session.brain.start()
+        eye.start()
+        eye.on.set()
+        bar.show_open()
+        bar.show_status(opening)
+        opened = time.monotonic()
+        first.start()
+        if settings.listen_at_start:
+            voice.set_on(True)
+
+    def end(gone):
+        first.stop()
+        session.shut_down()
+        voice.set_on(False)
+        eye.on.clear()
+        bar.show_shut(*what_to_do(gone, host_app(), macos_version()))
+        if started:  # its calls and its connection to Claude end too
+            threading.Thread(target=session.brain.close, daemon=True).start()
+
+    def open_page(name):
+        from .mac_tree import PAGES
+        QDesktopServices.openUrl(QUrl(PAGES[name]))
+
+    bar.page_clicked.connect(open_page)
+    lacking = lambda **_: []  # noqa: E731
+    if sys.platform == "darwin":
+        from .mac_tree import missing_permissions as lacking
+    session.shut = True
+    guard = Guard(hands, watcher, lacking, begin, end)
+    guard.check()
+    looking = QTimer(interval=1000, timeout=guard.check)
+    looking.start()
 
     code = app.exec()
+    looking.stop()
     hands.halt()
     voice.set_on(False)
     watcher.close()

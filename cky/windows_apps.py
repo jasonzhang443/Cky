@@ -1,11 +1,13 @@
 """Finds the open windows on Windows and brings one to the front."""
 import ctypes
+import functools
 import os
 import time
 from ctypes import wintypes
 from pathlib import PureWindowsPath
 
 TOOL_WINDOW, EX_STYLE, CLOAKED, RESTORE, ALT, KEY_UP = 0x80, -20, 14, 9, 0x12, 2
+NO_KEY = 0xE8  # a key number that no keyboard uses
 
 
 def _api():
@@ -19,6 +21,62 @@ def _api():
     user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     return user32
+
+
+@functools.lru_cache
+def _shared():
+    user32 = _api()
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    return user32
+
+
+def press_nothing():
+    """Lets go of a key that does not exist. It does nothing, but whoever listens to the keyboard hears it."""
+    _shared().keybd_event(NO_KEY, 0, KEY_UP, 0)
+
+
+def _trust(process) -> int | None:
+    """How far Windows trusts a program: more for one that runs as administrator. None if it won't say."""
+    advapi32, kernel32 = ctypes.WinDLL("advapi32"), ctypes.WinDLL("kernel32")
+    advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi32.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                             ctypes.POINTER(wintypes.DWORD)]
+    advapi32.GetSidSubAuthorityCount.argtypes = [ctypes.c_void_p]
+    advapi32.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
+    advapi32.GetSidSubAuthority.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+    advapi32.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    token, size, label = wintypes.HANDLE(), wintypes.DWORD(), (ctypes.c_void_p * 32)()
+    if not advapi32.OpenProcessToken(process, 8, ctypes.byref(token)):  # 8: only to read about it
+        return None
+    try:
+        if not advapi32.GetTokenInformation(token, 25, label, ctypes.sizeof(label), ctypes.byref(size)):
+            return None
+        return advapi32.GetSidSubAuthority(label[0], advapi32.GetSidSubAuthorityCount(label[0])[0] - 1)[0]
+    finally:
+        kernel32.CloseHandle(token)
+
+
+@functools.lru_cache(maxsize=1)
+def _is_above_us(window: int) -> bool:
+    kernel32, owner = ctypes.WinDLL("kernel32"), wintypes.DWORD()
+    kernel32.OpenProcess.restype = kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _shared().GetWindowThreadProcessId(window, ctypes.byref(owner))
+    if owner.value == os.getpid():
+        return False
+    ours, process = _trust(kernel32.GetCurrentProcess()), kernel32.OpenProcess(0x1000, False, owner.value)
+    if not process:
+        return bool(_shared().IsWindow(window))  # not when it has only just closed
+    theirs = _trust(process)
+    kernel32.CloseHandle(process)
+    return ours is not None and (theirs is None or theirs > ours)
+
+
+def front_is_above_us() -> bool:
+    """Whether the front window belongs to a program with more rights than ours. Windows hides its keys from us."""
+    window = _shared().GetForegroundWindow()
+    return bool(window) and _is_above_us(window)
 
 
 def _program(process: int) -> str:

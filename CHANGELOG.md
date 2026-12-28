@@ -2,6 +2,16 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.7.3
+- **Safety fix, please update.** On a Mac with Accessibility or Screen Recording missing, the bar asked for the permission and its text field was off, but the microphone still worked. What you said went to Claude, and Cky could act, while double Esc, the hotkey and pausing when you type did not work. Every version with Mac support before this one is affected.
+- Now nothing is heard, sent to Claude or done until all permissions are there and the stop keys work. If one goes away while Cky runs, the task ends and Cky stays off until you open it again.
+- On Windows, the system can drop an app's keyboard listener without telling it. The stop keys could then be gone while Cky went on acting. Every version before this one is affected. Cky now checks before every act that they work, tries to restart them if not, and otherwise stops and says why. This was tested under Wine, not on a real PC.
+- On Windows, Cky doesn't act while a program that runs as administrator is in front, because Windows keeps the keys you press there from other apps. Click another window to go on.
+- The bar names the right page of the Mac's settings for your macOS version, and has a button that opens it.
+- New copies use Claude Sonnet 5.6 with low thinking, which costs less than Opus 5.6. A copy that has been opened before keeps the model in its settings. You can change it there under Claude. The figures for the real Claude in the entries below were measured with Opus 5.6 and low thinking.
+- Windows: uninstalling or updating while Cky is open now closes it first. Tested only in part, under Wine.
+- The frame that said "Claude sees this" is gone. The eye on the bar still shows when Claude can get pictures, and a click on it turns them off.
+
 ## 0.7.2
 - Mac: in a box for one line, such as a search box or a form field on a web page, "new line" no longer presses anything, and the bar says why. Tested with stand-ins only. On Windows, it can still submit such a box on a web page.
 - "Scratch that" deletes the right amount in Hindi, Thai, Hebrew and Arabic with vowel signs, and with a flag right after another emoji. In 0.7.1 it could delete too much or leave some behind. The count matches Chrome, a Qt text box and, except for emoji, a Windows text box under Wine.

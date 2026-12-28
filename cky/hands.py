@@ -82,8 +82,11 @@ class Hands:
         self.on_glide = lambda points: None  # draws it along these points, 120 a second
         self.on_tap = lambda: None           # shows a click
         self.on_borrow = lambda: None        # the person's pointer is about to be used for a moment
+        self.can_be_stopped = lambda: True   # whether the stop keys work now. If not, it also tells the person
         self.changed_since = lambda moment: True  # whether the screen changed after a time.perf_counter() moment
         self._deaf = set(getattr(self.pointer, "deaf", ()))  # apps that took no scrolling from our own pointer
+        self.shut = False                    # true while nothing may be done at all (guard.py)
+        self.stoppable = lambda: True        # whether the ways to stop us work
         self.stop = threading.Event()
         self.stops = 0  # how often work was stopped, so work asked for before a stop can never run after it
         self.recent = deque(maxlen=64)   # where we moved the pointer, and when
@@ -91,13 +94,14 @@ class Hands:
         self._held_keys, self._held_buttons = [], []
         self._lock = threading.Lock()
 
-    def _check(self):
-        if self.stop.is_set():
+    def check(self):
+        """Before every act: nothing may go on after a stop, or while the stop keys do not work."""
+        if self.shut or self.stop.is_set() or not self.can_be_stopped():
             raise Stopped
 
     def glide(self, x: int, y: int) -> list:
         """Shows our own pointer going there as a hand would, and waits until it has all but arrived."""
-        self._check()
+        self.check()
         points = motion.path(self.at or tuple(self.mouse.position), (x, y))
         self.at = (x, y)
         self.on_glide(points)
@@ -141,12 +145,12 @@ class Hands:
         self._jump(x, y)
 
     def _jump(self, x: int, y: int):
-        self._check()
+        self.check()
         self.recent.append((time.monotonic(), x, y))
         self.mouse.position = (x, y)
 
     def _press(self, key):
-        self._check()
+        self.check()
         self.last_key = time.monotonic()
         with self._lock:
             self._held_keys.append(key)
@@ -177,7 +181,7 @@ class Hands:
         for n, ch in enumerate(text.replace("\r\n", "\n")):
             if n % 20 == 0 and n >= 100:
                 time.sleep(0.01)  # or a whole page would be out before anyone could say stop
-            self._check()
+            self.check()
             self.last_key = time.monotonic()
             if ch in "\n\t":
                 key = Key.enter if ch == "\n" else Key.tab
@@ -202,7 +206,7 @@ class Hands:
             for m in mods:
                 self._press(m)
             time.sleep(0.015)  # let the app see the hover first
-            self._check()
+            self.check()
             self.recent.append((time.monotonic(), x, y))
             self.mouse.click(BUTTONS[button], count)
         finally:
@@ -217,13 +221,13 @@ class Hands:
                 self.at = (x1, y1)
                 self.on_glide(points)
                 self._borrow(lambda: self._drag(x0, y0, x1, y1))
-            self._check()
+            self.check()
             return
         self._drag(x0, y0, x1, y1)
 
     def _drag(self, x0, y0, x1, y1):
         self._jump(x0, y0)
-        self._check()
+        self.check()
         with self._lock:
             self._held_buttons.append(Button.left)
         self.mouse.press(Button.left)
@@ -244,7 +248,7 @@ class Hands:
                 if app not in self._deaf:
                     began = time.perf_counter()
                     for _ in range(amount):
-                        self._check()
+                        self.check()
                         if not self.pointer.scroll(*place, dx, dy):
                             break
                         time.sleep(0.008)
@@ -266,7 +270,7 @@ class Hands:
         if at:
             self._jump(*at)
         for _ in range(amount):
-            self._check()
+            self.check()
             self.mouse.scroll(dx, dy)
             time.sleep(0.008)
 
@@ -303,7 +307,9 @@ class Watcher:
     """Tells our own input apart from the person's, and reports the latter."""
 
     MOVE_PX, WINDOW_S, DOUBLE_ESC_S = 25, 0.3, 0.6
+    PROOF_S = 1.0  # how long a key that arrived shows that the next one will too
     _hotkey, _down = frozenset(), frozenset()
+    _arrived = threading.Event()
 
     def __init__(self, hands: Hands, on_takeover, on_double_escape, ignore_click=lambda x, y: False,
                  hotkey="<ctrl>+<alt>+<space>", on_hotkey=lambda: None):
@@ -311,21 +317,83 @@ class Watcher:
         self.ignore_click, self._on_hotkey = ignore_click, on_hotkey
         self._pos, self._travel, self._esc = None, deque(), 0.0
         self.ignore_keys = lambda: False  # true while the person types in our own bar
+        self._heard, self._arrived, self._testing = float("-inf"), threading.Event(), threading.Lock()
         if sys.platform == "darwin":
             from .mac_input import Listener
             self._listeners = [Listener(self._moved, self._clicked, self._pressed, hotkey, on_hotkey)]
         else:
-            self._hotkey, self._down = set(keyboard.HotKey.parse(hotkey)), set()
-            self._keys = keyboard.Listener(on_press=self._pressed, on_release=self._released)
-            self._listeners = [
-                mouse.Listener(on_move=self._moved, on_click=self._clicked),
-                self._keys,
-                keyboard.GlobalHotKeys({hotkey: on_hotkey}),
-            ]
+            self._listen_for(hotkey)
+
+    def _listen_for(self, hotkey: str):
+        self._keys_text, self._hotkey, self._down = hotkey, set(keyboard.HotKey.parse(hotkey)), set()
+        self._keys = keyboard.Listener(on_press=self._pressed, on_release=self._released)
+        self._listeners = [
+            mouse.Listener(on_move=self._moved, on_click=self._clicked),
+            self._keys,
+            keyboard.GlobalHotKeys({hotkey: self._on_hotkey}),
+        ]
 
     def start(self):
         for listener in self._listeners:
             listener.start()
+        if sys.platform != "darwin":
+            for listener in self._listeners:
+                listener.wait()
+
+    def works(self) -> bool:
+        """Whether it really listens, so that the person's keys can stop us."""
+        if sys.platform == "darwin":
+            return self._listeners[0].works()
+        # Also asked every second by the window's own thread, so it only looks. hears() really tries, before every act.
+        if not self._testing.acquire(blocking=False):
+            return True  # hears() is at it now, and says so if it fails
+        try:
+            if not self._alive():
+                self._listen_afresh()
+            return self._alive()
+        finally:
+            self._testing.release()
+
+    def _alive(self) -> bool:
+        return all(listener.is_alive() and listener.running for listener in self._listeners)
+
+    def _listen_afresh(self):
+        old = self._listeners
+        self._listen_for(self._keys_text)
+        self.start()
+        for listener in old:
+            listener.stop()
+
+    def hears(self) -> bool:
+        """Whether the person's keys reach us now. Windows can drop a listener without a word, so this tries it."""
+        if sys.platform == "darwin":
+            return self.works()
+        with self._testing:
+            if sys.platform == "win32":
+                from .windows_apps import front_is_above_us
+                if front_is_above_us():
+                    return False  # Windows keeps the keys typed there from us
+            if self._answers():
+                return True
+            self._listen_afresh()
+            return self._answers()
+
+    def _answers(self) -> bool:
+        if not self._alive():
+            return False
+        if sys.platform != "win32" or time.monotonic() - self._heard < self.PROOF_S:
+            return True
+        from .windows_apps import press_nothing
+        for _ in range(2):  # a listener that has only just started can miss the first
+            self._arrived.clear()
+            press_nothing()
+            if self._arrived.wait(0.5):
+                return True
+        return False
+
+    def _proof(self):
+        self._heard = time.monotonic()
+        self._arrived.set()
 
     def set_hotkey(self, hotkey: str):
         """Other keys from now on."""
@@ -336,7 +404,8 @@ class Watcher:
         if old.running:
             new.start()  # before the old ones go, so that some keys always stop it
             old.stop()
-        self._listeners[-1], self._hotkey, self._down = new, set(keyboard.HotKey.parse(hotkey)), set()
+        self._listeners[-1], self._keys_text = new, hotkey
+        self._hotkey, self._down = set(keyboard.HotKey.parse(hotkey)), set()
 
     def close(self):
         for listener in self._listeners:
@@ -370,6 +439,7 @@ class Watcher:
             self.on_takeover()
 
     def _pressed(self, key, injected=False):
+        self._proof()
         # Windows and macOS mark synthetic keys. Elsewhere, go by how recently we typed.
         if injected or (sys.platform not in ("win32", "darwin") and time.monotonic() - self.hands.last_key < 0.3):
             return
@@ -390,5 +460,6 @@ class Watcher:
             self.on_takeover()
 
     def _released(self, key, injected=False):
+        self._proof()
         if not injected:
             self._down.discard(self._keys.canonical(key))

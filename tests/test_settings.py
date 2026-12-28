@@ -260,3 +260,10 @@ def test_speech_follows_the_settings(monkeypatch):
     while not any(s[0] == "problem" for s in states) and time.monotonic() < end:
         time.sleep(.01)
     assert any(s[0] == "problem" for s in states) and v.transcribe(voice.np.zeros(10)) == "привет"
+
+
+def test_a_model_that_was_chosen_stays(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "data_dir", lambda: tmp_path)
+    assert (Settings().model, Settings().effort) == ("claude-sonnet-5-6", "low")
+    (tmp_path / "settings.json").write_text(json.dumps({"model": "claude-opus-5-6", "effort": "high"}))
+    assert (Settings.load().model, Settings.load().effort) == ("claude-opus-5-6", "high")

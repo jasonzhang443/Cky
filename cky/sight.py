@@ -139,7 +139,7 @@ def something_happened(tiny: list) -> bool | None:
 class Sight:
     def __init__(self, eye, on: bool = True):
         self.eye, self.on = eye, on
-        self.show = lambda box: None  # tells the person which part Claude was just given
+        self.show = lambda box: None  # hears of each area that Claude is given
         self.watching = lambda on: None  # tells whether pictures can go out now
         self.agree = None             # asks the person once, before the first picture goes out
         self.sent = 0                 # pictures since the last forget()

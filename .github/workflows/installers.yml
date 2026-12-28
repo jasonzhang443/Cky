@@ -136,12 +136,25 @@ jobs:
           $i.Save("$pwd\started.png")
           Get-Content "$env:APPDATA\Cky\Cky.log" -ErrorAction SilentlyContinue
           Get-Process Cky
+      - name: Install again while it is open, as an update does
+        if: ${{ !cancelled() }}
+        run: |
+          $before = (Get-Process Cky).Id
+          $setup = (Get-Item dist\*Setup.exe).FullName
+          $p = Start-Process $setup -ArgumentList /S -Wait -PassThru
+          if ($p.ExitCode) { exit $p.ExitCode }
+          if (Get-Process -Id $before -ErrorAction SilentlyContinue) { "The old copy is still running"; exit 1 }
+          Start-Process "$env:LOCALAPPDATA\Programs\Cky\Cky.exe"
+          Start-Sleep 15
+          Get-Process Cky
       - name: Remove it
         if: ${{ !cancelled() }} # also when the self-test failed
         run: |
           Start-Process "$env:LOCALAPPDATA\Programs\Cky\Uninstall Cky.exe" -ArgumentList /S -Wait
           Start-Sleep 15
-          if (Test-Path "$env:LOCALAPPDATA\Programs\Cky\Cky.exe") { exit 1 }
+          Get-Process Cky, claude -ErrorAction SilentlyContinue
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Cky" -ErrorAction SilentlyContinue
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Cky") { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

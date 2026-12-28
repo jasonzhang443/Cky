@@ -1,6 +1,7 @@
 """Cky's own pointer: how it moves, and that the person's pointer is left alone."""
 import math
 import random
+import subprocess
 import sys
 import threading
 import time
@@ -176,3 +177,37 @@ def test_on_linux_our_pointer_is_a_picture_and_the_system_pointer_goes_back():
     x, y = hands.pointer.middle()
     assert x >= 0 and y >= 0
     assert Hands().pointer is None, "off unless it is asked for"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="listens to the test desktop")
+def test_a_listener_that_died_is_replaced():
+    from cky.hands import Stopped, Watcher
+    stops, hands = [], Hands()
+
+    def fails():
+        stops.append(1)
+        if len(stops) == 1:
+            raise RuntimeError("the listener dies of this")
+    w = Watcher(hands, lambda: None, fails)
+    assert not w._answers(), "it has not started yet"
+    hands.can_be_stopped = w.hears
+    w.start()
+    time.sleep(.5)
+    assert w.hears()
+    first = w._keys
+    subprocess.run(["xdotool", "key", "--delay", "60", "Escape", "Escape"], check=True)
+    threading.Thread.join(first, 3)
+    assert stops == [1] and not first.is_alive()
+    hands.check()
+    assert w._keys is not first and w._answers()
+    time.sleep(.5)
+    subprocess.run(["xdotool", "key", "--delay", "60", "Escape", "Escape"], check=True)
+    time.sleep(.3)
+    assert stops == [1, 1]
+    w._listen_for = lambda hotkey: None
+    w.start = lambda: None
+    w._keys.stop()
+    threading.Thread.join(w._keys, 3)
+    with pytest.raises(Stopped):
+        hands.type("x")
+    w.close()

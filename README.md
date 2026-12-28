@@ -42,9 +42,7 @@ You need Windows 10 or 11 (64-bit), or a Mac with Apple silicon and macOS 14 or 
 2. Start it:
    - **Windows:** double-click `Start Cky.bat`. If Windows shows a blue warning, choose More info, then Run anyway.
    - **Mac:** open Terminal, type `bash ` (with a space), drag `Start Cky.command` into the window and press Return.
-3. **Mac only:** give Cky [the permissions it needs](#permissions-on-a-mac), then start it again.
-
-   **Don't use the microphone while the bar asks for a permission.** Until all of them are on, Cky can still act on your Mac, but the keys that stop it may not work. A fix is on its way.
+3. **Mac only:** give Cky [the permissions it needs](#permissions-on-a-mac), then start it again. Until all of them are on, Cky does nothing: it doesn't listen, and it sends nothing to Claude.
 
 The first start installs [uv](https://docs.astral.sh/uv/) if you don't have it, then downloads Python, the app's parts and a speech model. That takes a few minutes.
 
@@ -168,7 +166,7 @@ When Claude wants to send, buy, permanently delete or install something, it is t
 
 You need this only for whole tasks. There are two ways:
 
-**With an API key.** Press **Connect Claude** and paste your own [Anthropic API key](https://platform.claude.com/settings/keys). **Anthropic bills API use to you, per use.** Each request includes a text list of your screen, and pictures if you allow them, so long tasks cost more. In our test, a page with a photo, a chart and a drawing added about 560 tokens, and a picture of the whole display adds up to about 1,700. The key is kept in the Mac's keychain, or encrypted for your account on Windows. Not tested with a real key yet.
+**With an API key.** Press **Connect Claude** and paste your own [Anthropic API key](https://platform.claude.com/settings/keys). **Anthropic bills API use to you, per use.** Cky uses Claude Sonnet 5.6 with low thinking unless you choose something else in the settings. Each request includes a text list of your screen, and pictures if you allow them, so long tasks cost more. In our test with Opus 5.6, a page with a photo, a chart and a drawing added about 560 tokens, and a picture of the whole display adds up to about 1,700. The key is kept in the Mac's keychain, or encrypted for your account on Windows. Not tested with a real key yet.
 
 **With your own Claude Code (experimental).** If you already use Claude Code, an add-on lets it do the thinking, so you don't need an API key. Not tested yet with a real Claude account, or on a real Mac or Windows PC. [Set up the add-on](addon/README.md)
 
@@ -200,8 +198,7 @@ flowchart LR
 
 - The text on the display that has your front window is sent to Claude with each request that goes to Claude. Close anything private first.
 - **Pictures go to Claude only if you say yes.** Cky asks once, before the first one. Then, while Claude works on a request, it gets pictures of the photos, charts, drawings, video and moving things on that display when they are new or change. It can also ask for any other part, or the whole display, and watch for up to 10 seconds. Outside a request, nothing is sent.
-- A small eye stands on the bar for as long as Claude can get pictures. Click it to turn them off.
-- On Mac and Windows, a thin frame that says "Claude sees this" shows for a moment around each part that is sent.
+- A small eye stands on the bar for as long as Claude can get pictures. It doesn't show which part is sent. Click it to turn them off.
 - **To turn pictures off,** say "stop looking at my screen", or use the switch under Claude in the settings. Claude then gets text only.
 - **Password and card fields are blanked out in pictures, but this can miss some.** Cky finds them by their labels and by the type of field, so one without a clear label can be sent. One that can be read on the screen is also taken out of the text, by the same labels and with the same limits. Keep passwords, codes and card numbers off the screen while Claude works. Cky's own bar is blanked out too.
 - Sound never leaves your computer.
@@ -221,7 +218,7 @@ flowchart LR
 
 | | Tested | Not tested |
 | --- | --- | --- |
-| **Mac** | On one M1 MacBook Air. Version 0.1.19 passed its self-test for clicking, typing, scrolling and reading the screen, and half of its clicks landed within 105 ms of the command. Early 0.6 versions, with the real Claude on made-up test pages: it described a photo, read a chart, followed a moving ball, noticed a new scene in a video after 1.6 to 2.0 s, and got labeled passwords only as "(hidden)". | The fix for a freeze when the microphone is turned off, with a real microphone. Dragging the bar. Whether your own pointer always stays free: two checks of that failed in 0.1.19, and the fixes have not been tested since. |
+| **Mac** | On one M1 MacBook Air. Version 0.1.19 passed its self-test for clicking, typing, scrolling and reading the screen, and half of its clicks landed within 105 ms of the command. Early 0.6 versions, with the real Claude (Opus 5.6 and low thinking, not today's standard Sonnet 5.6) on made-up test pages: it described a photo, read a chart, followed a moving ball, noticed a new scene in a video after 1.6 to 2.0 s, and got labeled passwords only as "(hidden)". | The fix for a freeze when the microphone is turned off, with a real microphone. Dragging the bar. Whether your own pointer always stays free: two checks of that failed in 0.1.19, and the fixes have not been tested since. |
 | **Windows** | Parts of earlier versions, under Wine, which imitates Windows on Linux. | A real Windows PC. Cky's own pointer on Windows. |
 | **Linux** | The automatic tests pass on a virtual desktop. | Linux is not a supported system: apps can't be opened by name. |
 | **Claude** | The connection, against a stand-in for Claude, and with the real Claude on the Mac above. The add-on on Linux, with the real Claude Code and a stand-in for Claude. Pictures of the screen, and blanking out labeled password fields, on Linux with a stand-in for Claude, and on the Mac above with the real Claude. | Pictures on a Windows PC, and in everyday apps. The API key route with a real key. The add-on with a real Claude account, on a Mac or on a Windows PC. |

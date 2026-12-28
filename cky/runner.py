@@ -59,6 +59,8 @@ class Runner:
         After a stop, this first waits for the old steps to end, so clearing the stop cannot revive them.
         False means that this work was itself stopped in the meantime.
         """
+        if self.hands.shut:
+            return False
         if self.hands.stop.is_set():
             with self._lock:
                 if asked == self.hands.stops:
@@ -68,7 +70,7 @@ class Runner:
 
     def run(self, steps: list[dict], from_user: bool = False, asked: int | None = None) -> None:
         with self._lock:
-            if asked is not None and asked != self.hands.stops:
+            if self.hands.shut or not self.hands.stoppable() or asked is not None and asked != self.hands.stops:
                 raise Stopped
             self.by_model += not from_user
             self.eye.before_act()
@@ -105,8 +107,7 @@ class Runner:
 
     def _step(self, step: dict, from_user: bool) -> None:
         do, hands = step["do"], self.hands
-        if hands.stop.is_set():
-            raise Stopped
+        hands.check()
         if guarded(step) and not from_user:
             if time.monotonic() > self._approved_until:
                 raise NeedsApproval

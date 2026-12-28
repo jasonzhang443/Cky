@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from dataclasses import asdict, dataclass, fields
@@ -31,6 +32,17 @@ def host_app() -> str:
     return NAME if getattr(sys, "packaged", False) else "Terminal"
 
 
+def macos_version() -> tuple:
+    """Such as (27, 3), or nothing if it is not known. Python itself can be told an older number."""
+    if sys.platform != "darwin":
+        return ()
+    try:
+        said = subprocess.run(["/usr/bin/sw_vers", "-productVersion"], capture_output=True, text=True, timeout=5).stdout
+        return tuple(int(n) for n in said.strip().split("."))
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return ()
+
+
 KEYS = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "cmd": "Win"}
 if sys.platform == "darwin":
     KEYS = {"ctrl": "Control", "alt": "Option", "shift": "Shift", "cmd": "Command"}
@@ -56,7 +68,7 @@ def key_problem(hotkey: str) -> str:
 
 @dataclass
 class Settings:
-    model: str = "claude-opus-5-6"
+    model: str = "claude-sonnet-5-6"
     effort: str = "low"              # low is quickest; medium or high for harder tasks
     hotkey: str = "<ctrl>+<alt>+<space>"
     speech_model: str = "base.en"    # tiny.en is quicker, small.en is more accurate

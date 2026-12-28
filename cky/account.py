@@ -12,7 +12,7 @@ import urllib.request
 from . import NAME
 from .config import data_dir
 
-KEYS_PAGE = "https://platform.claude.com/settings/keys"
+KEYS_PAGE = "https://platform.claude.com/keys/api-keys"
 KEY_NAMES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 
 try:
