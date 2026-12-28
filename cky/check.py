@@ -341,6 +341,9 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
                  f"borrowed {len(borrowed) - before} times")
         note(True, "command to click", f"{statistics.median(clicks):.0f} ms median, {max(clicks):.0f} ms worst")
         note(True, "screen change to text read", f"{statistics.median(reads):.0f} ms median, {max(reads):.0f} ms worst")
+        if hasattr(eye._reader, "standing_in"):
+            lines.append(f"      text was read by {'the slower stand-in, because macOS was still preparing its own reader' if eye._reader.standing_in else 'the reader of macOS'}")
+            print(lines[-1], flush=True)
         note(True, "live watcher", f"{eye.frame_rate:.0f} frames per second at {eye.width}x{eye.height}")
         from .ear import Microphone, microphones
         waits, trouble, heard, plugged_in = [], [], False, microphones()

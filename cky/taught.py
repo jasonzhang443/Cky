@@ -28,7 +28,7 @@ SHOW = {"what have you learned", "what did you learn", "what did i teach you", "
 SECRET = re.compile(r"\b(?:password|passcode|pin code|pin is|card number|security code|cvv|social security|secret key|api key)\b|(?:\d[ -]?){12,}", re.I)
 HELP = {"help", "what can i say", "what can you do", "what do you do", "how do i use you", "how does this work"}
 HELP_TEXT = ("Try: “open Chrome”, “scroll down”, “click Save”, “type hello”, or a whole task, such as “write a thank-you note in "
-             "Notes”. Teach me: “when I say good morning, open Slack and Chrome”. Change me: “make yourself bigger”. "
+             "Notes”. “Show numbers” lets you click anything by its number. Teach me: “when I say good morning, open Slack and Chrome”. Change me: “make yourself bigger”. "
              "“Tell me when it says Done” watches the screen for you. “Start dictating” types what you say, and “speak your answers” makes me talk. “Undo that” takes back what I did last. "
              "“Stop” or Esc twice always stops me.")
 

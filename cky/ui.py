@@ -840,7 +840,10 @@ class Overlay(QWidget):
         scale, start = ratio(self.screen_now), self.screen_now.geometry()
         p.scale(1 / scale, 1 / scale)
         p.translate(-start.x(), -start.y())
+        self._numbers(p, [s for s in self.shapes if s["kind"] == "number"])
         for s in self.shapes:
+            if s["kind"] == "number":
+                continue
             color = QColor(s.get("color", self.skin.accent))
             color = color if color.isValid() else QColor(self.skin.accent)
             p.setPen(QPen(color, 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -872,6 +875,26 @@ class Overlay(QWidget):
                 below = tail.y() + 8
             if text := str(s.get("text", "")):
                 self._label(p, x, below if kind != "label" else y, text, color)
+
+    def _numbers(self, p, shapes):
+        """Small tags at the left edge of what they stand for, so that its words can still be read."""
+        if not shapes:
+            return
+        scale, start = ratio(self.screen_now), self.screen_now.geometry()
+        font = QFont(self.font())
+        font.setPixelSize(round(12 * scale))
+        font.setWeight(QFont.Weight.Bold)
+        p.setFont(font)
+        measure, high = QFontMetricsF(font, self), 17 * scale
+        for s in shapes:
+            wide = max(high, measure.horizontalAdvance(s["text"]) + 9 * scale)
+            left = s["x"] - s["w"] / 2 - wide + 5 * scale
+            box = QRectF(max(start.x() + 1, left), max(start.y() + 1, s["y"] - high / 2), wide, high)
+            p.setPen(QPen(QColor(self.skin.paper), 1.5 * scale))
+            p.setBrush(QColor(self.skin.accent))
+            p.drawRoundedRect(box, high / 2, high / 2)
+            p.setPen(QColor(self.skin.on_accent))
+            p.drawText(box, Qt.AlignmentFlag.AlignCenter, s["text"])
 
     def _label(self, p, x, y, text, color):
         font = QFont(self.font())

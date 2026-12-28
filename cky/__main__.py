@@ -20,6 +20,7 @@ from .guide import Guide
 from .hands import Hands, Watcher
 from .look import Looks, skin
 from .lookout import Lookout
+from .numbers import Numbers
 from .runner import Runner
 from .session import Session
 from .settings_window import SettingsWindow
@@ -66,6 +67,7 @@ def main() -> int:
     window = SettingsWindow(settings, looks, taught)
     guide = Guide(settings)
     session, cursor = Session(runner, Screenside, timings, looks, taught), None
+    session.numbers = Numbers(eye.scene, ui.draw.emit)
     session.lookout = Lookout(eye.scene, session.spotted)
     ui.beep.connect(app.beep)
     if hands.pointer:
@@ -225,6 +227,7 @@ def main() -> int:
             voice.set_on(False)
             bar.hide()
             session.hush()
+            session.numbers.hide()
             eye.on.clear()
             session.lookout.clear()  # nothing is read while the bar is closed
         else:

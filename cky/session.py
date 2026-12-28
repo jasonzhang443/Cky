@@ -27,6 +27,7 @@ class Session:
         self.aloud = lambda on=None: False  # whether it should, and with on it switches that
         self._to_say = self._last_reply = ""
         self.pictures = lambda on: None  # switches pictures for Claude on or off
+        self.numbers = None              # numbers on what can be clicked (numbers.py)
         self.lookout = None              # waits for words on the screen (lookout.py)
         self.shut = False                # true while nothing may be asked at all (guard.py)
         self.dictation = None            # while what is said gets typed
@@ -106,9 +107,12 @@ class Session:
                 steps = commands.backwards(back) if back != "model" else None
                 text = text if steps else "Undo the last thing that was done for me, and only that."
             else:
-                steps = self._last if said in commands.AGAIN else commands.parse(text, self.runner.apps.find,
+                picked = self.numbers.steps(text) if self.numbers else None
+                steps = picked or self._last if picked or said in commands.AGAIN else commands.parse(text, self.runner.apps.find,
                                                                                   lambda words: len(self.runner.eye.scene.matches(words)))
             if steps:
+                if self.numbers:
+                    self.numbers.hide()
                 self._last = None if back is not None else steps
                 with self._lock:
                     self._local += 1
@@ -121,6 +125,9 @@ class Session:
         if self._did_locally:
             note = "(Already done for the user since your last turn: " + "; ".join(self._did_locally) + ")\n"
             self._did_locally = []
+        if self.numbers:
+            note += self.numbers.for_claude(text)
+            self.numbers.hide()
         if not self.is_busy:
             self._acts = self.runner.by_model
             self.runner.begin(self.runner.hands.stops)
@@ -224,6 +231,10 @@ class Session:
             self.ui.said(text)
             self._say_or_not(said)
             return True
+        if self.numbers and (done := self.numbers.said(text)):
+            self.ui.said(text)
+            self.ui.reply(done)
+            return True
         if self.lookout and (done := self.lookout.said(text)):
             self.ui.said(text)
             self.ui.reply(done)
@@ -324,6 +335,8 @@ class Session:
             self._stopping = self.is_busy
         if self.is_busy:
             self.brain.interrupt()
+        if self.numbers:
+            self.numbers.hide()
         self.ui.draw([])
         self.ui.reply(why)
 
