@@ -1,11 +1,16 @@
 """Dictation: types what the person says, phrase by phrase, wherever they are working.
 
-It never presses Enter, because that would send a message in many apps. A new line is Shift+Enter.
+It never presses Enter alone, because that would send a message in many apps. A new line is Shift+Enter, on a Mac with
+Option. Where that is known to send too, nothing is pressed.
 """
 import queue
 import re
+import sys
 import threading
 import time
+import unicodedata
+
+from PySide6.QtCore import QTextBoundaryFinder
 
 from .commands import CALLED, FILLER, STOP, plain, said_to_us
 from .hands import Stopped
@@ -16,6 +21,9 @@ END = re.compile(r"(?:(?:stop|end|finish|quit|exit|turn off) (?:the )?(?:dictat\
                  r"dictation (?:off|over))")
 TAIL = re.compile(r"[\s,.;]*\b(?:stop|end|finish) (?:the )?dictat(?:ing|ion)[\s.!]*$", re.I)
 LINES = {"new line": 1, "newline": 1, "next line": 1, "new paragraph": 2, "next paragraph": 2}
+# A Mac's own text boxes take Shift+Return for Return, which sends in Messages and the like. With Option they add a line,
+# and web pages that look for Shift still find it.
+LINE_KEYS = "shift+alt+enter" if sys.platform == "darwin" else "shift+enter"
 SCRATCH = {"scratch that", "delete that", "erase that", "strike that", "undo that", "remove that", "scrap that", "scratched that", "scratch not"}
 HOW = "Dictating. Say “new line”, “scratch that” or “stop dictating”."
 NO_SPACES = re.compile(r"[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]$")  # Chinese and Japanese are written without them
@@ -23,6 +31,21 @@ NO_SPACES = re.compile(r"[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]$")  # Chinese
 
 def asks_to_start(text: str) -> bool:
     return bool(START.fullmatch(plain(FILLER.sub("", CALLED.sub("", text.strip())))))
+
+
+def letters(text: str) -> int:
+    """How many letters a person sees, which is also what a backspace deletes. An emoji can be made of many characters."""
+    finder, count = QTextBoundaryFinder(QTextBoundaryFinder.BoundaryType.Grapheme, text), 0
+    while finder.toNextBoundary() != -1:
+        count += 1
+    return count
+
+
+def takes_lines() -> bool:
+    if sys.platform != "win32":
+        return True
+    from .windows_apps import takes_lines as asked
+    return asked()
 
 
 class Dictation:
@@ -78,7 +101,9 @@ class Dictation:
         if not session.runner.begin(asked):
             return
         if said in LINES:
-            steps, typed = [{"do": "key", "keys": "shift+enter", "times": LINES[said]}], "\n" * LINES[said]
+            if not takes_lines():
+                return session.ui.status("This box has no room for a new line, and pressing Enter could send it. " + HOW)
+            steps, typed = [{"do": "key", "keys": LINE_KEYS, "times": LINES[said]}], "\n" * LINES[said]
         elif said in SCRATCH:
             if getattr(hands.pointer, "person_at", 0) > self._typed_at:
                 self.touched()
@@ -86,10 +111,12 @@ class Dictation:
                 return session.ui.status("I can't tell what to delete, because you typed or clicked since. " + HOW
                                          if self._text else HOW)
             last = self._typed.pop()
+            count = letters(last)
             self._text = self._text[:len(self._text) - len(last)]
-            steps = [{"do": "key", "keys": "backspace", "times": min(50, len(last) - n)} for n in range(0, len(last), 50)]
+            steps = [{"do": "key", "keys": "backspace", "times": min(50, count - n)} for n in range(0, count, 50)]
             typed = ""
         else:
+            text = unicodedata.normalize("NFC", text)  # é as one letter, because one backspace deletes all of it
             space = self._text and not self._text.endswith("\n") and not NO_SPACES.search(self._text)
             typed = (" " if space else "") + text.strip()
             steps = [{"do": "type", "text": typed}]

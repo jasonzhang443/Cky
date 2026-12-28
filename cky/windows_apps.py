@@ -89,3 +89,37 @@ def _in_front(user32, window: int) -> bool:
             return True
         time.sleep(0.01)
     return False
+
+
+def takes_lines() -> bool:
+    """Whether Shift+Enter adds a line where the keyboard is now. In a Windows text box for one line, or one in a dialog
+    whose button answers to Enter, it would press that button instead. Boxes that apps draw themselves can't be asked."""
+    user32, focus = _api(), _Focus()
+    focus.size = ctypes.sizeof(focus)
+    user32.GetAncestor.restype = user32.GetParent.restype = wintypes.HWND
+    user32.GetAncestor.argtypes, user32.GetParent.argtypes = [wintypes.HWND, wintypes.UINT], [wintypes.HWND]
+    if not user32.GetGUIThreadInfo(0, ctypes.byref(focus)) or not focus.focus:
+        return True
+
+    def kind(window):
+        name = ctypes.create_unicode_buffer(100)
+        user32.GetClassNameW(wintypes.HWND(window), name, 100)
+        return name.value.lower()
+    name = kind(focus.focus)
+    if "edit" not in name:
+        return True
+    style = user32.GetWindowLongW(focus.focus, -16)
+    if not style & 0x4:  # not ES_MULTILINE
+        return False
+    if style & 0x1000:  # ES_WANTRETURN
+        return True
+    above, dialog = focus.focus, name.startswith("windowsforms")
+    while above and not dialog:
+        above = user32.GetParent(above)
+        dialog = bool(above) and kind(above) == "#32770"
+    return not dialog
+
+
+class _Focus(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("flags", wintypes.DWORD),
+                *((n, wintypes.HWND) for n in ("active", "focus", "capture", "menu", "moving", "caret")), ("at", wintypes.RECT)]

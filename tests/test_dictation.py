@@ -2,8 +2,9 @@
 import time
 
 import pytest
+from PySide6.QtCore import QTextBoundaryFinder
 
-from cky.dictation import asks_to_start
+from cky.dictation import LINE_KEYS, asks_to_start
 from tests.test_logic import s  # noqa: F401  a session with stand-ins
 
 
@@ -19,10 +20,14 @@ class Page:
         for name, *a in list(self.hands.did):
             if name == "type":
                 out += a[0]
-            elif name == "press" and a[0] == "shift+enter":
+            elif name == "press" and a[0] == LINE_KEYS:
                 out += "\n" * a[1]
             elif name == "press" and a[0] == "backspace":
-                out = out[:-a[1]]
+                for _ in range(a[1]):  # as apps do: one letter that a person sees
+                    cut = QTextBoundaryFinder(QTextBoundaryFinder.BoundaryType.Grapheme, out)
+                    cut.toEnd()
+                    units = cut.toPreviousBoundary()
+                    out = out.encode("utf-16-le")[:units * 2].decode("utf-16-le")
             elif name == "press":
                 raise AssertionError(f"pressed {a}")
         return out
@@ -113,3 +118,20 @@ def test_japanese_has_no_spaces(d):
     assert d.page.text == "こんにちは。元気ですか。"
 
 
+def test_an_accent_in_two_parts_is_one_letter(d):
+    d.say("start dictating", "Keep this.", "Cafe\u0301 ole\u0301", "scratch that")
+    assert d.page.text == "Keep this."
+    assert not [a for name, *a in d.runner.hands.did if name == "type" and "\u0301" in a[0]]
+
+
+@pytest.mark.parametrize("words", ["Great 👍", "👨\u200d👩\u200d👧\u200d👦 family", "Flag 🇫🇷🇩🇪 and 👋🏽 wave"])
+def test_an_emoji_is_one_letter(d, words):
+    d.say("start dictating", "Keep this. 👍", words, "scratch that")
+    assert d.page.text == "Keep this. 👍"
+
+
+def test_no_new_line_where_it_would_send(d, monkeypatch):
+    from cky import dictation
+    monkeypatch.setattr(dictation, "takes_lines", lambda: False)
+    d.say("start dictating", "Hello.", "new line", "Bye.")
+    assert d.page.text == "Hello. Bye." and any("no room for a new line" in str(a) for a in d.ui.log)

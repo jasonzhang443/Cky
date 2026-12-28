@@ -174,7 +174,9 @@ class Hands:
     def type(self, text: str):
         if self.pointer:
             self.pointer.focus()
-        for ch in text.replace("\r\n", "\n"):
+        for n, ch in enumerate(text.replace("\r\n", "\n")):
+            if n % 20 == 0 and n >= 100:
+                time.sleep(0.01)  # or a whole page would be out before anyone could say stop
             self._check()
             self.last_key = time.monotonic()
             if ch in "\n\t":

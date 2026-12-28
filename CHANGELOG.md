@@ -2,8 +2,15 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.7.1
+- **Fixes "new line" while dictating, which could send your message in 0.7.0.** In a Mac's own text boxes that send on Return, Shift+Enter counted as Return. In some Windows dialogs it pressed the default button. Please update before you dictate.
+- On a Mac, "new line" now presses Shift+Option+Enter, which added a line without sending in a native and a web test box. In Windows' own text boxes, Cky checks first, and doesn't press anything if it would press a button. Tested under Wine, not on a real PC.
+- "New line" can still submit a search box or form on a web page. Slack, Discord and Messages are untested.
+- "Scratch that" deletes exactly what was typed, also with accents and emoji. Before, it could delete some letters too many.
+- Long text is typed in small pieces, so that "stop" and Esc twice can still stop it halfway.
+
 ## 0.7.0
-- Dictation: say "start dictating", and Cky types what you say wherever your cursor is, until you say "stop dictating". "New line", "new paragraph" and "scratch that" work as you go. It runs on your computer without Claude. It never presses Enter, so it won't send a message by itself: a new line is Shift+Enter.
+- Dictation: say "start dictating", and Cky types what you say wherever your cursor is, until you say "stop dictating". "New line", "new paragraph" and "scratch that" work as you go. It runs on your computer without Claude. A new line is Shift+Enter, which in this version could send a message (see 0.7.1).
 - "Scratch that" only deletes what Cky just typed, and does nothing if you typed or clicked since.
 - After dictating, you can go on with "make that friendlier" or "translate it": Claude gets the dictated text with your next request.
 - The bar says "Opening Cky…" until the screen has been read for the first time, and then "Ready".
