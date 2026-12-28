@@ -2,6 +2,12 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.8.0
+- A setup guide opens when Cky starts and something it needs isn't allowed yet. It goes through one step at a time, with a button to the right settings, a drawing of what to press, and a check mark as soon as it's done. It knows the new names in macOS 27.3. Cky opens itself again when a permission needs that, and the last step is a short try-out. You can open the guide again in the settings, under "Keys and start". On Windows it covers the microphone and Claude.
+- The guide also connects Claude. Paste an API key, and Cky checks it with Anthropic right away. Or let your own Claude Code do the thinking (experimental): Cky opens it for you, and you sign in and answer its questions there. "Connect Claude" on the bar and in the settings opens the same page.
+- Mac: reading the screen no longer stays slow when Apple's text reader isn't ready at the start. Before, Cky could be stuck with its own slower reader until it was opened again. Now it keeps trying with new helper processes. In a test on a Mac, macOS turned down three of them, and the fourth got the reader, after 203 seconds. While the slower one stands in and there is no task, it now mostly rests: on a made-up screen that changes all the time, it took 56% of one processor core on an M1 MacBook Air instead of 171%.
+- The guide was tried on one Mac with macOS 27.3, before its last small changes. Not tested yet: other versions of macOS, and on Windows the microphone page, saving a key and the window with Claude Code. On the Mac, the whole app with the change to the text reader.
+
 ## 0.7.3
 - **Safety fix, please update.** On a Mac with Accessibility or Screen Recording missing, the bar asked for the permission and its text field was off, but the microphone still worked. What you said went to Claude, and Cky could act, while double Esc, the hotkey and pausing when you type did not work. Every version with Mac support before this one is affected.
 - Now nothing is heard, sent to Claude or done until all permissions are there and the stop keys work. If one goes away while Cky runs, the task ends and Cky stays off until you open it again.

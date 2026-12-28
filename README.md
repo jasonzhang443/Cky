@@ -97,7 +97,7 @@ You need Windows 10 or 11 (64-bit), or a Mac with Apple silicon and macOS 14 or 
 **2. Start it.**
 
 - **Windows:** Double-click `Start Cky.bat`. If Windows shows a blue warning, choose **More info**, then **Run anyway**.
-- **Mac:** Open Terminal, type `bash` and a space, drag `Start Cky.command` into the window and press Return. Then [give Cky its permissions](#permissions-on-a-mac) and start it again.
+- **Mac:** Open Terminal, type `bash` and a space, drag `Start Cky.command` into the window and press Return. Cky's setup guide then takes you through [the permissions it needs](#permissions-on-a-mac), one at a time.
 
 The first start takes a few minutes. It installs [uv](https://docs.astral.sh/uv/) if you don't have it, and downloads Python, Cky's parts and a speech model.
 

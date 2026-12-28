@@ -2,7 +2,6 @@
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 from dataclasses import asdict, dataclass, fields
@@ -30,17 +29,6 @@ def data_dir() -> Path:
 def host_app() -> str:
     """The name that macOS lists this program under when it asks for permissions."""
     return NAME if getattr(sys, "packaged", False) else "Terminal"
-
-
-def macos_version() -> tuple:
-    """Such as (27, 3), or nothing if it is not known. Python itself can be told an older number."""
-    if sys.platform != "darwin":
-        return ()
-    try:
-        said = subprocess.run(["/usr/bin/sw_vers", "-productVersion"], capture_output=True, text=True, timeout=5).stdout
-        return tuple(int(n) for n in said.strip().split("."))
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return ()
 
 
 KEYS = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "cmd": "Win"}
@@ -75,6 +63,8 @@ class Settings:
     language: str = "en"             # what the person speaks. Other than en, speech_model is used without its .en
     microphone: str = ""             # its name. Empty, or not plugged in: the one the computer uses
     listen_at_start: bool = False
+    claude_way: str = "key"          # what the setup guide offers first: "key" or "code" (the person's own Claude Code)
+    guide: str = ""                  # the setup guide: "try" shows its last page at the next start, "done" was seen to the end
     pause_ms: int = 350              # silence that ends a phrase
     mic_off_minutes: int = 5         # turn the microphone off after this long unused
     watch_fps: int = 30              # how often the live watcher looks at the screen

@@ -1,9 +1,12 @@
 """Reads text with the recogniser that is part of macOS. It runs on this Mac, mostly on its neural engine, so it leaves
 the processor to speech recognition. A window full of text takes a tenth of the time that the other reader needs."""
+import os
 import re
+import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
@@ -38,47 +41,73 @@ class MacReader(Reader):
     LIMIT_S = 2.0  # it normally needs 0.05 to 0.5 seconds
     BATCH = 200  # a whole window in one go takes about as long as 40 lines
 
+    WAITS = (0, 2, 5, 10, 20, 30, 60, 60, 120, 120, 300)  # seconds before each try to get it ready
+
     def __init__(self, remember: int = 6000):
         super().__init__(remember)
-        self.ready, self._failed, self._rest_until = False, 0, 0.0
-        # The first use after a macOS update can take 20 seconds. The other reader does the work until then.
+        self.ready, self._failed, self._rest_until, self._asking = False, 0, 0.0, None
+        # While the other reader does all the work, it must not keep the whole processor busy for that.
+        self._every_core, self._pool = self._pool, ThreadPoolExecutor(2, "read")
         threading.Thread(target=self._prepare, daemon=True).start()
 
+    @property
+    def standing_in(self) -> bool:
+        return not self.ready
+
     def _prepare(self):
-        try:
-            found = {}
-            objc.loadBundle("Vision", found, "/System/Library/Frameworks/Vision.framework")
-            for name, method, at in ((b"VNImageRequestHandler", b"performRequests:error:", 3),
-                                     (b"VNRecognizeTextRequest", b"supportedRecognitionLanguagesAndReturnError:", 2)):
-                objc.registerMetaDataForSelector(name, method, {"arguments": {at: {"type_modifier": b"o"}}})
-            self._request, self._handler = found["VNRecognizeTextRequest"], found["VNImageRequestHandler"]
-            wanted = [str(x) for x in NSLocale.preferredLanguages()]
-            known, _ = self._new().supportedRecognitionLanguagesAndReturnError_(None)
-            self._languages = [k for w in wanted for k in known if k.split("-")[0] == w.split("-")[0]][:3]
-            self._cyrillic = any(w.split("-")[0] in CYRILLIC for w in wanted)
-            self._languages += [] if "en-US" in self._languages else ["en-US"]
-            proof = np.full((26, 200, 3), 255, np.uint8)
-            cv2.putText(proof, "Ready 42", (6, 19), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 1, cv2.LINE_AA)
-            # It has been seen to report success and find nothing while macOS was still preparing it.
-        except Exception as e:  # an older or changed macOS; the other reader goes on
-            print(f"The Mac's own text reader does not work here, so the slower one is used: {e!r}", file=sys.stderr)
-            return
-        why = "it found nothing"
-        for wait in (0, 1, 2, 3, 5, 10, 20, 30, 60, 120, 300):
+        """macOS has to prepare its model first, now and then for minutes. A process whose first request failed over that
+        gets nothing but errors from then on. So helpers of our own do the asking, one at a time, until one gets an answer.
+        Then the model is there for us too, within seconds."""
+        for wait in self.WAITS:
             time.sleep(wait)
-            try:
-                if self._look([proof]) == ["Ready 42"]:
-                    self.ready = True
-                    return
-            except Exception as e:  # its errors have no common type
-                why = repr(e)
+            if self._helper_reads():
+                try:
+                    self._load()
+                    if self._proves():
+                        self._pool, self.ready = self._every_core, True
+                        return
+                    why = "it found nothing"
+                except Exception as e:  # its errors have no common type
+                    why = repr(e)
+                break  # this process will not get any further
+        else:
+            why = "macOS did not prepare it"
         print(f"The Mac's own text reader does not get ready, so the slower one is used: {why}", file=sys.stderr)
+
+    @staticmethod
+    def _helper_reads() -> bool:
+        code = f"import sys; sys.path[:] = {sys.path!r}; from cky.mac_reader import help_prepare; help_prepare({os.getpid()})"
+        try:
+            return subprocess.run([sys.executable, "-c", code], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, timeout=900).returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
+    def _load(self):
+        found = {}
+        objc.loadBundle("Vision", found, "/System/Library/Frameworks/Vision.framework")
+        for name, method, at in ((b"VNImageRequestHandler", b"performRequests:error:", 3),
+                                 (b"VNRecognizeTextRequest", b"supportedRecognitionLanguagesAndReturnError:", 2)):
+            objc.registerMetaDataForSelector(name, method, {"arguments": {at: {"type_modifier": b"o"}}})
+        self._request, self._handler = found["VNRecognizeTextRequest"], found["VNImageRequestHandler"]
+        wanted = [str(x) for x in NSLocale.preferredLanguages()]
+        known, _ = self._new().supportedRecognitionLanguagesAndReturnError_(None)
+        self._languages = [k for w in wanted for k in known if k.split("-")[0] == w.split("-")[0]][:3]
+        self._cyrillic = any(w.split("-")[0] in CYRILLIC for w in wanted)
+        self._languages += [] if "en-US" in self._languages else ["en-US"]
+
+    def _proves(self) -> bool:
+        """It has been seen to report success and find nothing while macOS was still preparing it."""
+        proof = np.full((26, 200, 3), 255, np.uint8)
+        cv2.putText(proof, "Ready 42", (6, 19), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 1, cv2.LINE_AA)
+        return self._look([proof]) == ["Ready 42"]
 
     def _new(self):
         return self._request.alloc().init()
 
     def _recognise(self, crops):
-        if not self.ready or time.monotonic() < self._rest_until:
+        # One question at a time: a second one would only wait behind the first.
+        if not self.ready or time.monotonic() < self._rest_until or self._asking and self._asking.is_alive():
             return self._other(crops)
         try:
             texts = self._look_in_time(crops)
@@ -104,7 +133,7 @@ class MacReader(Reader):
                 got.append((self._look(crops), None))
             except Exception as e:
                 got.append((None, e))
-        asking = threading.Thread(target=look, daemon=True)
+        self._asking = asking = threading.Thread(target=look, daemon=True)
         asking.start()
         asking.join(self.LIMIT_S)
         if not got:
@@ -168,3 +197,19 @@ class MacReader(Reader):
                     parts[over[0]].append((left, best.string()))
             texts = [None if p is None else re.sub(r"\s+", " ", " ".join(t for _, t in sorted(p))).strip() for p in parts]
             return texts if self._cyrillic else [t and latin(t) for t in texts]
+
+
+def help_prepare(app: int):
+    """What the helper process does. It ends with the app."""
+    def watch():
+        while os.getppid() == app:
+            time.sleep(1)
+        os._exit(1)
+    threading.Thread(target=watch, daemon=True).start()
+    reader = MacReader.__new__(MacReader)  # without the other reader
+    good = False
+    try:
+        reader._load()
+        good = reader._proves()
+    finally:
+        os._exit(0 if good else 1)

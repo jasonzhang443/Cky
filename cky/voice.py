@@ -102,6 +102,7 @@ class Voice:
 
     def __init__(self, settings, on_text, on_state, timings):
         self.settings, self.on_text, self.on_state, self.timings = settings, on_text, on_state, timings
+        self.on_speech = lambda: None  # someone began to speak
         self.audio, self.on = queue.Queue(), threading.Event()
         self._model = self._ear = None
         self._model_name = ""
@@ -229,7 +230,10 @@ class Voice:
                 cutter, draft = PhraseCutter(self._pause_ms()), None
                 continue
             cutter.pause = max(1, round(self._pause_ms() / 30))  # longer while dictating, without losing what is being said
+            before = bool(cutter.blocks)
             phrase = cutter.feed(block)
+            if cutter.blocks and not before:
+                self.on_speech()
             if (early := cutter.draft()) is not None:
                 started = time.perf_counter()
                 draft = self.transcribe(early)

@@ -186,6 +186,7 @@ class AddonBrain:
         self._current = str(self._request)
         self.events.busy(True)
         eye, notes = self.runner.eye, self.events.notes()
+        eye.catch_up(0.5)
         if notes != self._notes:
             self._notes = notes
             text = f"<user_notes>\n{notes or '(none any more)'}\n</user_notes>\n\n{text}"

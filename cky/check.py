@@ -95,9 +95,10 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
                  f"Python {platform.python_version()}")
     print(lines[0], flush=True)
     if sys.platform == "darwin":
+        from . import permissions
         from .mac_tree import missing_permissions
         if missing := missing_permissions():
-            note(False, "macOS permissions", "turn on " + " and ".join(missing) + f" for {host_app()}, then run this again")
+            note(False, "macOS permissions", "turn on " + " and ".join(permissions.page("control" if m == "Accessibility" else "screen") for m in missing) + f" for {host_app()}, then run this again")
             return lines, False
     from .eye import make_eye
     from .hands import Hands

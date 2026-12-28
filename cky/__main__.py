@@ -3,19 +3,20 @@ import threading
 import time
 from dataclasses import fields
 
-from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices, QFontDatabase
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 
-from . import NAME, account
+from . import NAME, account, permissions
 from . import brain as brains
 from .addon import AddonBrain
 from .apps import Apps, keep_consoles_hidden
-from .config import Settings, Timings, data_dir, host_app, key_names, macos_version
+from .config import Settings, Timings, data_dir, key_names
 from .dictation import HOW
 from .eye import make_eye
 from .focus import Focus
-from .guard import Guard, what_to_do
+from .guard import KEYS, Guard
+from .guide import Guide
 from .hands import Hands, Watcher
 from .look import Looks, skin
 from .runner import Runner
@@ -40,13 +41,13 @@ def main() -> int:
     eye.fps = settings.watch_fps
     overlay.area = lambda: eye.area
     eye.on_error = ui.failed.emit
-    eye.ignore = lambda: [box for box in (bar.box, window.box) if box]
+    eye.ignore = lambda: [box for box in (bar.box, window.box, guide.box) if box]
 
     def before_click(x, y):
         if bar.covers(x, y):
             ui.aside.emit(x, y)
             time.sleep(0.08)
-        if window.covers(x, y):
+        if window.covers(x, y) or guide.covers(x, y):
             ui.in_the_way.emit()
             time.sleep(0.15)
 
@@ -60,6 +61,7 @@ def main() -> int:
     looks = Looks(data_dir() / "look.json", ui.look.emit, QFontDatabase.families())
     taught = Taught(data_dir() / "taught.json")
     window = SettingsWindow(settings, looks, taught)
+    guide = Guide(settings)
     session, cursor = Session(runner, Screenside, timings, looks, taught), None
     if hands.pointer:
         cursor = Cursor()
@@ -120,6 +122,7 @@ def main() -> int:
         worn = new = skin(look, app.styleHints().colorScheme() == Qt.ColorScheme.Dark)
         bar.set_look(look, new)
         window.set_look(look, new)
+        guide.set_look(look, new)
         overlay.wear(new)
         if cursor:
             cursor.wear(new, look.motion)
@@ -135,6 +138,8 @@ def main() -> int:
     app.styleHints().colorSchemeChanged.connect(dress)
     bar.expand_clicked.connect(lambda: looks.restyle({"compact": False}))
     voice = Voice(settings, session.heard, ui.voice.emit, timings)
+    voice.on_speech = eye.needed
+    eye.working = lambda: session.working or bar.typing
 
     ui.status.connect(bar.show_status)
     ui.said.connect(bar.show_said)
@@ -145,7 +150,17 @@ def main() -> int:
     ui.ask.connect(bar.show_question)
     ui.aside.connect(bar.move_aside)
     ui.account.connect(bar.set_account)
-    ui.account.connect(lambda ok: window.set_account(ok, bool(session.brain.connection)))
+    ui.account.connect(lambda ok: window.set_account(ok, session.brain.connected))
+    ui.account.connect(lambda ok: guide.set_claude(how_connected()))
+
+    def how_connected() -> str:
+        return "code" if session.brain.connected else "key" if account.signed_in() else ""
+
+    def connect(parent):
+        if account.personal:
+            account.sign_in(parent, connected)
+        else:
+            guide.open(bar, only_claude=True)
 
     def toggle_mic():
         if not guard.open:
@@ -193,7 +208,7 @@ def main() -> int:
             voice.set_on(True)
 
     def check_account():
-        ok = bool(session.brain.connection) or account.signed_in()
+        ok = session.brain.connected or account.signed_in()
         ui.account.emit(ok)
         return ok
 
@@ -264,11 +279,13 @@ def main() -> int:
             window.close()
 
     window.changed.connect(changed)
-    window.sign_in.connect(lambda: account.sign_in(window, connected))
+    window.sign_in.connect(lambda: connect(window))
+    guide.connected.connect(connected)
     window.sign_out.connect(signed_out)
     bar.settings_clicked.connect(show_settings)
     ui.settings.connect(show_settings)
     ui.in_the_way.connect(window.hide)
+    ui.in_the_way.connect(guide.hide)
     ui.busy.connect(lambda _: QTimer.singleShot(0, start_afresh))
     ui.ask.connect(lambda _: bar.raise_())  # a question must not be hidden behind the settings
 
@@ -299,13 +316,17 @@ def main() -> int:
     bar.stopped.connect(lambda: session.stop("Stopped."))
     bar.answered.connect(session.answer)
     bar.sign_in.setText(account.BUTTON)
-    bar.sign_in_clicked.connect(lambda: account.sign_in(bar, connected))
+    bar.sign_in_clicked.connect(lambda: connect(bar))
     bar.quit_clicked.connect(app.quit)
 
-    watcher = Watcher(hands, session.takeover, lambda: session.stop("Stopped."),
-                      lambda x, y: bar.covers(x, y) or window.covers(x, y),
+    def escaped():
+        session.stop("Stopped.")
+        ui.escaped.emit()
+
+    watcher = Watcher(hands, session.takeover, escaped,
+                      lambda x, y: bar.covers(x, y) or window.covers(x, y) or guide.covers(x, y),
                       settings.hotkey, ui.toggle.emit)
-    watcher.ignore_keys = lambda: bar.typing or window.typing
+    watcher.ignore_keys = lambda: bar.typing or window.typing or guide.typing
     hands.can_be_stopped = lambda: session.can_be_stopped(watcher.hears)
     threading.Thread(target=check_account, daemon=True).start()
     bar.show()
@@ -336,6 +357,10 @@ def main() -> int:
         eye.start()
         eye.on.set()
         bar.show_open()
+        guide.set_open(True)
+        unfinished = not permissions.microphone() or not (account.personal or account.signed_in())
+        if not guide.isVisible() and (settings.guide == "try" or settings.guide != "done" and unfinished):
+            guide.open(bar)
         bar.show_status(opening)
         opened = time.monotonic()
         first.start()
@@ -347,18 +372,45 @@ def main() -> int:
         session.shut_down()
         voice.set_on(False)
         eye.on.clear()
-        bar.show_shut(*what_to_do(gone, host_app(), macos_version()))
+        guide.set_open(False)
+        if gone == [KEYS]:
+            bar.show_shut(f"{NAME} can't notice the keys that stop it, so it does nothing until it is opened again.", [reopen])
+        else:
+            bar.show_shut(f"{NAME} does nothing until your Mac allows it. The setup guide shows you how.", [steps])
+            guide.open(bar)
         if started:  # its calls and its connection to Claude end too
             threading.Thread(target=session.brain.close, daemon=True).start()
 
-    def open_page(name):
-        from .mac_tree import PAGES
-        QDesktopServices.openUrl(QUrl(PAGES[name]))
+    again = False
 
-    bar.page_clicked.connect(open_page)
+    def start_again():
+        nonlocal again
+        again, settings.guide = True, "try"
+        settings.save()
+        app.quit()
+
+    def guided():
+        """The guide was closed. Once the app works, it doesn't come back by itself."""
+        if guard.open:
+            settings.guide = "done"
+            settings.save()
+            focus.give_back()
+
+    reopen, steps = f"Reopen {NAME}", "Show the steps"
+    guide.set_claude(how_connected())
+    guide.tired = settings.guide == "try"
+    guide.start_again.connect(start_again)
+    guide.finished.connect(guided)
+    window.show_guide.connect(lambda: guide.open(bar))
+    bar.page_clicked.connect(lambda name: start_again() if name == reopen else guide.open(bar))
+    ui.said.connect(lambda text: "scroll" in text.lower() and guide.tried("scroll"))
+    ui.escaped.connect(lambda: guide.tried("stop"))
     lacking = lambda **_: []  # noqa: E731
     if sys.platform == "darwin":
-        from .mac_tree import missing_permissions as lacking
+        from .mac_tree import missing_permissions
+
+        def lacking(ask, screen):
+            return missing_permissions(ask=False, screen=screen)  # the guide lets macOS ask, one step at a time
     session.shut = True
     guard = Guard(hands, watcher, lacking, begin, end)
     guard.check()
@@ -372,6 +424,8 @@ def main() -> int:
     watcher.close()
     eye.close()
     session.brain.close()
+    if again:
+        permissions.start_again()
     return code
 
 

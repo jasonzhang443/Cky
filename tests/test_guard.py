@@ -111,7 +111,6 @@ def test_what_a_mac_says(monkeypatch, trusted, screen, ask):
     missing = tree.missing_permissions(ask=ask)
     assert missing == [name for name, ok in zip(BOTH, (trusted, screen)) if not ok]
     assert prompts == [ask] and len(requests) == (ask and not screen)
-    assert all(tree.PAGES[name].startswith("x-apple.systempreferences:") for name in BOTH)
     monkeypatch.delitem(sys.modules, "cky.mac_tree")
 
 
@@ -141,16 +140,17 @@ def test_the_bar(missing):
     app.processEvents()
 
 
-def test_what_the_person_is_told():
-    from cky.guard import what_to_do
-    new, page = what_to_do(BOTH, "Cky", (27, 3))
-    assert "System & App Protection Override and Screen Recording for Cky" in new and "Accessibility" not in new
-    assert "everything on your Mac" in new and page == ["Privacy & Security", "Screen Recording"]
-    middle, page = what_to_do(["Accessibility"], "Cky", (27, 1))
-    assert "Device Control and Data Access" in middle and page == ["Privacy & Security"]
-    for version in ((), (14, 5), (26, 0, 1)):
-        old, page = what_to_do(["Accessibility"], "Terminal", version)
-        assert "allows Accessibility for Terminal" in old and "everything you run in Terminal" in old and page == ["Accessibility"]
-    assert "Terminal" not in what_to_do(["Screen Recording"], "Cky", (27, 3))[0]
-    assert what_to_do([KEYS], "Cky")[1] == []
-    assert all(len(what_to_do(BOTH, "Terminal", v)[0]) < 700 for v in ((), (27, 0), (27, 3)))
+@pytest.mark.parametrize("here,fresh,states", [
+    ((True, True), None, ["allowed", "allowed"]), ((False, True), "0 1", ["missing", "allowed"]),
+    ((True, False), "1 1", ["allowed", "restart"]), ((False, False), "1 0", ["restart", "missing"]),
+    ((False, False), "", ["missing", "missing"])])
+def test_the_state_of_each_permission(monkeypatch, here, fresh, states):
+    import subprocess
+    ran = []
+    monkeypatch.setitem(sys.modules, "ApplicationServices", NS(AXIsProcessTrusted=lambda: here[0]))
+    monkeypatch.setitem(sys.modules, "Quartz", NS(CGPreflightScreenCaptureAccess=lambda: here[1]))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: ran.append(a) or NS(stdout=fresh))
+    monkeypatch.delitem(sys.modules, "cky.mac_tree", raising=False)
+    assert list(importlib.import_module("cky.mac_tree").permission_states().values()) == states
+    assert len(ran) == (fresh is not None)
+    monkeypatch.delitem(sys.modules, "cky.mac_tree")

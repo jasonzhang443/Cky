@@ -1,5 +1,7 @@
 # Permissions on a Mac
 
+When something is missing, Cky opens a setup guide with these steps and a button to the right page. Until screen recording and the control of other apps are allowed, Cky does nothing.
+
 Cky needs three permissions, all in **System Settings > Privacy & Security**:
 
 1. **Microphone,** to hear you.

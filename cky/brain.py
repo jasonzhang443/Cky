@@ -379,6 +379,7 @@ class ClaudeCodeBrain:
             if notes != self._notes:
                 self._notes = notes
                 text = f"<user_notes>\n{notes or '(none any more)'}\n</user_notes>\n\n{text}"
+            await asyncio.to_thread(eye.catch_up)
             pictures = await asyncio.to_thread(self.sight.news)
             text = (f"{text}\n\n<screen from={eye.area['left']},{eye.area['top']} size={eye.width}x{eye.height}>\n{eye.scene.describe()}\n</screen>")
             await client.query(self._with(text, pictures) if pictures else text)

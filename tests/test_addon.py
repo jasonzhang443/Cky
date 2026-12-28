@@ -31,7 +31,7 @@ class Runner:
     def __init__(self):
         self.hands, self.ran = Hands(), []
         scene = SimpleNamespace(items=[], title="", describe=lambda **k: "y40: 1@60 button Save", changes=lambda *a: "changed", matches=lambda t: [])
-        self.eye = SimpleNamespace(scene=scene, area={"left": 0, "top": 0}, width=800, height=600, settle=lambda stop: None)
+        self.eye = SimpleNamespace(scene=scene, area={"left": 0, "top": 0}, width=800, height=600, settle=lambda stop: None, catch_up=lambda *a: None)
 
     def run(self, steps, asked=None):
         if self.hands.stop.is_set():

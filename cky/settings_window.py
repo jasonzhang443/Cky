@@ -33,12 +33,21 @@ LOOK_PAGE = ("scale", "width", "text_size", "opacity", "corners", "theme", "acce
 POINTER_PAGE = tuple(f.name for f in fields(Look) if f.name.startswith("pointer"))
 
 
+def window_skin(s: Skin) -> Skin:
+    """As readable as can be, whatever the bar looks like."""
+    return replace(s, scale=1, opacity=1, text_size=min(1.15, max(.95, s.text_size)), corners=.8)
+
+
 def more_style(s: Skin) -> str:
     return f"""
 #window, QScrollArea, #page {{ background: {s.paper}; border: none; }}
 #title {{ font-size: 20px; font-weight: 700; }}
 #hint {{ color: {s.quiet}; font-size: 12px; }}
 #card {{ background: {s.raised}; border-radius: 12px; }}
+#way {{ padding: 9px; border: 2px solid {s.line}; }}
+#way:checked {{ border-color: {s.accent}; }}
+#key {{ background: {s.raised}; border: 1px solid {s.line}; border-radius: 9px; padding: 9px; }}
+#key:focus {{ border-color: {s.accent}; }}
 #nav {{ text-align: left; background: transparent; padding: 8px 12px; border-radius: 9px; font-weight: 500; }}
 #nav:hover {{ background: {s.raised}; }}
 #nav:checked {{ background: {s.accent}; color: {s.on_accent}; }}
@@ -333,7 +342,7 @@ class Slider(QSlider):
 
 class SettingsWindow(QWidget):
     changed = Signal(str)      # the name of a setting that is not about the look
-    sign_in, sign_out, gone = Signal(), Signal(), Signal()
+    sign_in, sign_out, gone, show_guide = Signal(), Signal(), Signal(), Signal()
     _found, _taught = Signal(list), Signal()
 
     def __init__(self, settings, looks, taught):
@@ -645,6 +654,9 @@ class SettingsWindow(QWidget):
         self.at_login = self._switch(f"Open {NAME} when I sign in to the computer", at_login,
                                      f"This needs the {NAME} app. macOS would block the start script." if app_only else "")
         self.at_login.setEnabled(not app_only)
+        guide = QPushButton("Show the setup guide")
+        guide.clicked.connect(self.show_guide)
+        self._row("Permissions, Claude and first steps", guide)
         self._card("Working")
         self._flag("Work with its own pointer", "own_pointer", "Off, it moves yours. Counts from the next start.")
         self._option("Look at the screen", "watch_fps", {10: "10 times a second", 20: "20 times a second", 30: "30 times a second (standard)", 60: "60 times a second"},
@@ -731,9 +743,7 @@ class SettingsWindow(QWidget):
             if not entry.hasFocus():
                 entry.setText(look.words.get(key, ""))
         if to:
-            # As readable as can be, whatever the bar looks like.
-            text = min(1.15, max(.95, to.text_size))
-            to = replace(to, scale=1, opacity=1, text_size=text, corners=.8)
+            to = window_skin(to)
             self.setStyleSheet(style(to, 1) + more_style(to))
             self.preview.moving = look.motion
             for w in self._drawn:

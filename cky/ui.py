@@ -281,6 +281,7 @@ class Bridge(QObject):
     dictate = Signal(bool)
     settings = Signal(bool)
     in_the_way = Signal()
+    escaped = Signal()
 
 
 class Bar(QWidget):
@@ -289,7 +290,7 @@ class Bar(QWidget):
     CHANGE_MS = 180  # how long a change of look takes
     ASIDE_MS = 4000  # after making room for the work, it goes back once nothing has needed the place for this long
     submitted, stopped, answered, moved = Signal(str), Signal(), Signal(bool), Signal(int, int)
-    page_clicked = Signal(str)  # the name of a missing permission
+    page_clicked = Signal(str)  # the text of a button that helps while it is shut
     mic_clicked, sign_in_clicked, quit_clicked, expand_clicked, settings_clicked, eye_clicked = (Signal() for _ in range(6))
 
     def __init__(self):
@@ -603,7 +604,7 @@ class Bar(QWidget):
         self._text(self.message, "⚠ " + text)
 
     def show_shut(self, text: str, pages=()):
-        """Nothing works until the person has done this. pages: missing permissions, each with a button to its place."""
+        """Nothing works until the person has done this. pages: the buttons that help with it."""
         self.shut = False
         self._text(self.said, "")
         self._text(self.message, "⚠ " + text)
@@ -613,7 +614,7 @@ class Bar(QWidget):
             button.hide()
             self.rows.removeWidget(button)
             button.deleteLater()
-        self.pages = [QPushButton(f"Open {name} settings".replace("&", "&&"), objectName="connect") for name in pages]
+        self.pages = [QPushButton(name, objectName="connect") for name in pages]
         for button, name in zip(self.pages, pages):
             button.setCursor(Qt.CursorShape.ArrowCursor)
             button.clicked.connect(lambda _=False, name=name: self.page_clicked.emit(name))

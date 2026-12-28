@@ -137,6 +137,9 @@ class FakeEye:
 
     after_act = before_act
 
+    def catch_up(self, seconds=0, stop=None):
+        pass
+
     def wait_for(self, target, seconds, stop):
         return self.scene.matches(target)
 

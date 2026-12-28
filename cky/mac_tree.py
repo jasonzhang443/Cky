@@ -145,7 +145,29 @@ def missing_permissions(ask: bool = True, screen: bool = True) -> list[str]:
     return missing
 
 
-# The page of each in System Settings
-PAGES = {name: f"x-apple.systempreferences:com.apple.preference.security?Privacy{page}"
-         for name, page in (("Accessibility", "_Accessibility"), ("Screen Recording", "_ScreenCapture"),
-                            ("Privacy & Security", ""))}
+def permission_states() -> dict[str, str]:
+    """For each permission: "allowed", "missing", or "restart" when it is on but this run of the app can't use it yet.
+    Never shows a question. It can take up to some seconds, so don't call it from the interface's own thread."""
+    import subprocess
+    import sys
+
+    import Quartz
+    states = {"Accessibility": "allowed" if AS.AXIsProcessTrusted() else "missing",
+              "Screen Recording": "allowed" if Quartz.CGPreflightScreenCaptureAccess() else "missing"}
+    if "missing" in states.values():
+        # A running app can go on hearing the old answer. A new process of the same app hears the present one.
+        try:
+            said = subprocess.run([sys.executable, "-c", FRESH], capture_output=True, text=True, timeout=10).stdout.split()
+        except (OSError, subprocess.TimeoutExpired):
+            said = []
+        for name, now in zip(states, said):
+            if states[name] == "missing" and now == "1":
+                states[name] = "restart"
+    return states
+
+
+FRESH = """import ctypes
+for path, name in (("ApplicationServices", "AXIsProcessTrusted"), ("CoreGraphics", "CGPreflightScreenCaptureAccess")):
+    ask = getattr(ctypes.CDLL(f"/System/Library/Frameworks/{path}.framework/{path}"), name)
+    ask.restype = ctypes.c_bool
+    print(int(ask()))"""

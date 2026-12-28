@@ -172,6 +172,7 @@ def rows(items: list[Item]) -> str:
 class Reader:
     """Text recognition with a memory, so an unchanged line costs nothing."""
     BATCH = 8  # lines to read before showing them and looking whether the screen moved on
+    standing_in = False  # true while this does the work of a faster one that is not ready yet
 
     def __init__(self, remember: int = 6000):
         from rapidocr import RapidOCR
@@ -411,6 +412,8 @@ class Eye:
         self.moving = np.zeros((1, 1), bool)
         self._frame_times = deque(maxlen=120)
         self.on_error = lambda text: None
+        self.working = lambda: False  # whether a task runs
+        self._needed_until = 0.0     # someone needs the screen now, or is about to
         self.ignore = list           # returns boxes (x, y, w, h) to leave out: our own windows
 
     @property
@@ -507,10 +510,33 @@ class Eye:
                         self._news.notify_all()
                 time.sleep(max(0.001, 1 / self.fps - (time.perf_counter() - started)))
 
+    def needed(self, seconds: float = 20):
+        """Someone is speaking or typing to us, so the screen must be read without rests for a while."""
+        self._needed_until = time.perf_counter() + seconds
+
+    def catch_up(self, seconds: float = 1.5, stop=None):
+        """Wait until what is on screen now has been read. Only a reader that stands in is ever behind for long."""
+        self.needed()
+        if not getattr(self._reader, "standing_in", False):
+            return
+        change, end = self.last_change, time.perf_counter() + seconds
+        while self.read_up_to < change and time.perf_counter() < end and not (stop and stop.is_set()):
+            time.sleep(0.01)
+
+    def _rest(self, reader, ended: float, took: float):
+        """A reader that stands in for a faster one is hard work, so without a task it mostly rests."""
+        end = ended + min(10, max(1, 4 * took))
+        while reader.standing_in and not self._closed and (now := time.perf_counter()) < end \
+                and now > self._needed_until and not self.working():
+            time.sleep(0.05)
+
     def _read(self):
         reader = self._reader = self._reader or self._make_reader()
-        done_at = 0.0
+        done_at = began = ended = 0.0
         while not self._closed:
+            if done_at:
+                ended = time.perf_counter()
+                self._rest(reader, ended, ended - began)
             with self._news:
                 self._news.wait_for(lambda: self._closed or self._frame_at > done_at, timeout=1)
                 if self._closed or self._frame_at <= done_at:
@@ -519,6 +545,7 @@ class Eye:
                 self._news.wait_for(lambda: self._closed or self.last_change > done_at
                                     or time.perf_counter() - done_at > self.RESTLESS_S, timeout=self.RESTLESS_S)
                 frame, at, moving, area = self._frame, self._frame_at, self.moving, self._frame_area
+            began = time.perf_counter()
             bgr = frame[:, :, :3]
             gray = cv2.cvtColor(frame, cv2.COLOR_BGRA2GRAY)
             boxes = [b for b in text_lines(gray)
@@ -613,6 +640,7 @@ class Eye:
 
     def wait_for(self, target, seconds: float, stop) -> list[Item]:
         """React as soon as something appears, without asking the model."""
+        self.catch_up(seconds, stop)  # it may have moved while the reader rested
         end = time.perf_counter() + seconds
         while not stop.is_set():
             found = self.scene.matches(target)
