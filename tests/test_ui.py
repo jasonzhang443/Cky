@@ -28,7 +28,7 @@ def settle(app, bar):
     bar._part_way(1.0)
     until = time.monotonic() + 0.5  # the desktop places a new window a moment later
     app.processEvents()
-    while bar.pos() != bar._spot() and time.monotonic() < until:
+    while (bar._waiting.isActive() or bar.pos() != bar._spot()) and time.monotonic() < until:
         app.processEvents()
         time.sleep(0.002)
     app.processEvents()

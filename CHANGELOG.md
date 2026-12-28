@@ -2,6 +2,9 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.10.1
+- Spoken answers: on a Windows PC without speakers or without a voice, Cky now says which one is missing.
+
 ## 0.10.0
 - Spoken answers: say "speak your answers", or use the switch under Voice in the settings, and Cky says Claude's answers out loud with the computer's own voice. News from "Tell me when it says Done" is spoken too. "Stop talking" ends it, and "say that again" repeats the last answer. It's off at first. While Cky speaks, the microphone gets silence, so it can't take its own words for yours. It speaks only when no work is going on, and Esc twice or a new typed request cuts it short.
 - Settings: a switch now follows at once when you change the same thing by saying it, such as "stop looking at my screen".

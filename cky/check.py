@@ -158,6 +158,18 @@ def spoken() -> str:
     """Tries the computer's own voice. Only on test machines, because it makes a sound."""
     from .speaker import Speaker
     speaker, trouble = Speaker(), []
+    into_memory = ""
+    if sys.platform == "win32":  # works without speakers too
+        import comtypes.client
+        comtypes.CoInitialize()
+        try:
+            voice, sound = (comtypes.client.CreateObject(f"SAPI.{name}", dynamic=True) for name in ("SpVoice", "SpMemoryStream"))
+            into_memory = f"{voice.GetVoices().Count} voices, {voice.GetAudioOutputs().Count} sound outputs, "
+            voice.AudioOutputStream = sound
+            voice.Speak("This is a test.", 16)
+            into_memory += f"{len(sound.GetData())} bytes of speech into memory. "
+        except Exception as e:  # reported like everything here
+            into_memory += f"speech into memory failed: {e}. "
     speaker.on_trouble = trouble.append
     if not speaker.voice:
         return "this computer has none"
@@ -174,7 +186,7 @@ def spoken() -> str:
         while speaker._talking and time.perf_counter() - began < 30:
             time.sleep(0.005)
         took.append(time.perf_counter() - began)
-    return trouble[0] if trouble else f"spoke for {took[0]:.1f} s, and was silent {took[1] * 1000:.0f} ms after being cut short"
+    return into_memory + (trouble[0] if trouble else f"spoke for {took[0]:.1f} s, and was silent {took[1] * 1000:.0f} ms after being cut short")
 
 
 class Quiet:

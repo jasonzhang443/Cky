@@ -8,7 +8,7 @@ import pytest
 from cky import voice as voices
 from cky.config import Settings
 from cky.session import Session
-from cky.speaker import LONGEST, Speaker, _Program, speakable
+from cky.speaker import LONGEST, NoSound, Speaker, _Program, speakable
 from cky.taught import Taught
 
 
@@ -66,6 +66,16 @@ def test_a_voice_that_fails_is_reported():
     s.on_trouble = told.append
     s.say("hello")
     assert until(lambda: told) and "can't speak" in told[0]
+
+
+def test_a_computer_without_speakers_is_told_plainly():
+    def say(*_):
+        raise NoSound("it has no speakers or headphones")
+    told = []
+    s = Speaker(type("Mute", (), {"say": say})())
+    s.on_trouble = told.append
+    s.say("hello")
+    assert until(lambda: told) and told == ["I can't speak on this computer, because it has no speakers or headphones"]
 
 
 def test_a_speaking_program_gets_the_words_and_ends_when_told():

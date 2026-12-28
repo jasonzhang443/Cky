@@ -47,6 +47,10 @@ class _Program:
             raise OSError(f"{self.command[0]} ended with error {p.returncode}")
 
 
+class NoSound(Exception):
+    """Told to the person as it is."""
+
+
 class _Windows:
     ASYNC, PURGE, PLAIN = 1, 2, 16  # not waiting, dropping what is being said, and text that is never read as XML
 
@@ -55,7 +59,13 @@ class _Windows:
         comtypes.CoInitialize()
         try:
             voice = comtypes.client.CreateObject("SAPI.SpVoice", dynamic=True)
-            voice.Speak(text, self.ASYNC | self.PLAIN)
+            try:
+                voice.Speak(text, self.ASYNC | self.PLAIN)
+            except comtypes.COMError:
+                for what, missing in ((voice.GetAudioOutputs, "it has no speakers or headphones"), (voice.GetVoices, "Windows has no voice installed")):
+                    if not what().Count:
+                        raise NoSound(missing) from None
+                raise
             end = time.monotonic() + 60
             while not voice.WaitUntilDone(20):
                 if cancelled.is_set() or time.monotonic() > end:
@@ -124,6 +134,8 @@ class Speaker:
             self._talking = True
             try:
                 self.voice.say(text, cancelled)
+            except NoSound as e:
+                self.on_trouble(f"I can't speak on this computer, because {e}")
             except Exception as e:  # the errors of Windows' voices have no common type
                 self.on_trouble(f"I can't speak on this computer: {e}")
             finally:
