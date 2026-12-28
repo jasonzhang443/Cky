@@ -67,6 +67,8 @@ The bar changes the same way:
 
 After a change you can just say "bigger", "undo that" or "make yourself normal". Everything stays that way after a restart. Stop, Approve and Don't do it always keep their words and stay on screen.
 
+![The bar turns dark, takes a green highlight, becomes see-through and goes back to normal](media/bar.gif)
+
 ## 5. Teach it
 
 > "When I say good morning, open Slack and open Chrome."
@@ -103,7 +105,7 @@ Cky runs Claude Code, through Anthropic's Agent SDK, to talk to Claude.
 
 Click the gear on the bar, or say "open your settings". Changes count at once, except where it says "from the next start".
 
-![The settings window changes the pointer to a striped blue star, live](media/settings.gif)
+![The settings window changes the pointer to a purple diamond, live](media/settings.gif)
 
 - **Look** and **Pointer**: everything you can also ask for by voice.
 - **Voice**: microphone, language, how exact the speech recognition is, how long a pause ends a phrase, and when listening starts and ends.

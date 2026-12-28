@@ -27,13 +27,11 @@ sys.path.insert(0, str(ROOT))
 from cky import NAME  # noqa: E402
 from demo import claude  # noqa: E402
 
-SIZE = "1280x800"
+WIDE, TALL = (1280, 800) if "settings" in sys.argv[1:2] else (1024, 640)  # small, so that a film is easy to read on a page
 DISPLAY = os.environ.get("CKY_FILM_DISPLAY", ":21")
 N = int(DISPLAY[1:])  # so that several scenes can be filmed at once, each on a display of its own
 MIC, PORT = f"cky_mic{N}", 8100 + N
 FFMPEG = os.environ.get("FFMPEG", "ffmpeg")  # needs x11grab and pulse input
-NOTE = "Real recording. Virtual Linux desktop, synthetic voice"
-SCRIPTED = "Re-enacted on a virtual Linux desktop with real answers of Claude from a test on a Mac. Synthetic voice"
 SITE = f"http://localhost:{PORT}/"  # demo/site, made for filming, so it never changes
 
 # Each scene: the page to open, then what to say and the seconds to wait afterwards. A place such as (300, 200)
@@ -63,7 +61,7 @@ SCENES = {
         ("Open your settings.", 1.8), ((60, 165), 1.4), ((501, 343), 1.4), ((341, 450), 1.4), ((541, 598), 1.6), ("Close your settings.", 1.6),
         ("Click search walks.", 2.2)]),
 }
-CROP = {"bar": "crop=800:500:480:0,", **dict.fromkeys(("dictate", "undo", "teach"), "crop=1280:600:0:0,")}  # the part to show, where that is not the whole screen
+CROP = {"bar": "crop=720:450:304:0,", **dict.fromkeys(("dictate", "undo", "teach"), "crop=1024:480:0:0,")}  # the part to show, where that is not the whole screen
 # What the stand-in for Claude answers, see demo/claude.py. The words, the steps and roughly the times are those of
 # Claude Sonnet 5.6 with low thinking, from a test on a Mac with the same pages.
 ANSWERS = {
@@ -75,7 +73,7 @@ ANSWERS = {
     "pictures": [(1.7, "text", "It's a view of Earth, partly lit, rising in a black sky above the Moon's gray, cratered horizon. "
                                'It looks like the famous "Earthrise" photo taken from Apollo 8 in 1968.'),
                  (0.8, "text", 'July was the busiest month, with the tallest bar on the "Visitors this year" chart, followed by August.')],
-    "watch": [(1.4, "see", {"area": [90, 90, 1190, 620], "seconds": 10, "until": "change"}),
+    "watch": [(1.4, "see", {"area": [72, 72, 952, 520], "seconds": 10, "until": "change"}),
               (1.2, "text", "Boat! A sailboat with an orange sail is just coming into view from the left side of the harbor camera.")],
 }
 
@@ -87,7 +85,7 @@ class Desk:
         self.started, self.home = [], Path(tempfile.mkdtemp(prefix="cky-demo-"))
         self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC", "CLAUDE"))}, "DISPLAY": DISPLAY, "APPDATA": str(self.home / "config"),
                     "PYTHONPATH": str(ROOT), "PULSE_SOURCE": f"{MIC}.monitor", "BROWSER": "google-chrome"}
-        self.start("Xvfb", DISPLAY, "-screen", "0", SIZE + "x24")
+        self.start("Xvfb", DISPLAY, "-screen", "0", f"{WIDE}x{TALL}x24")
         time.sleep(1.5)
         rules = self.home / "openbox.xml"  # no window frames
         rules.write_text('<openbox_config xmlns="http://openbox.org/3.4/rc"><applications><application class="*"><decor>no</decor>'
@@ -112,7 +110,7 @@ class Desk:
 
     def open(self, page):
         self.start("google-chrome", "--no-sandbox", "--test-type", "--no-first-run", "--no-default-browser-check", "--disable-sync",
-                   "--disable-infobars", f"--user-data-dir={self.home / 'chrome'}", "--window-position=40,28", "--window-size=1200,744",
+                   "--disable-infobars", f"--user-data-dir={self.home / 'chrome'}", f"--window-position={WIDE // 32},{TALL // 28}", f"--window-size={WIDE - WIDE // 16},{TALL - TALL // 14}",
                    f"--app={SITE}{page}")
         time.sleep(8)
         self.round_corners(16)
@@ -122,7 +120,7 @@ class Desk:
         d = display.Display(DISPLAY)
         for w in d.screen().root.query_tree().children:
             size = w.get_geometry()
-            if size.width < 1000 or w.get_attributes().map_state != X.IsViewable:
+            if size.width < 900 or w.get_attributes().map_state != X.IsViewable:
                 continue
             wide, tall, rows = size.width, size.height, []
             for y in range(radius):
@@ -201,7 +199,7 @@ def film(scene: str, out: Path):
         desk.env |= {"ANTHROPIC_BASE_URL": f"http://127.0.0.1:{PORT + 100}", "ANTHROPIC_API_KEY": secrets.token_hex(8),
                      "NO_PROXY": "127.0.0.1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
         if scene != "bar":
-            (config / "look.json").write_text('{"scale": 1.2}')  # easier to read in a small picture
+            (config / "look.json").write_text('{"scale": 1.05}')  # easier to read in a small picture
         speech = Path.home() / ".cache" / NAME / "speech"  # keep the speech model between runs
         speech.mkdir(parents=True, exist_ok=True)
         (config / "speech").symlink_to(speech)
@@ -216,7 +214,7 @@ def film(scene: str, out: Path):
 
         done("connect", 40)
         time.sleep(4)
-        desk.do("mousemove", "1262", "520")
+        desk.do("mousemove", str(WIDE - 14), str(TALL * 2 // 3))
         for _ in range(3):  # one command before filming, so that the speech model is loaded
             desk.do("key", "ctrl+alt+space")
             time.sleep(3)
@@ -224,12 +222,12 @@ def film(scene: str, out: Path):
             if done("transcribe", 8):
                 break
         else:
-            subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "x11grab", "-video_size", SIZE, "-i", DISPLAY, "-frames:v", "1", "/tmp/failed.png"])
+            subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "x11grab", "-video_size", f"{WIDE}x{TALL}", "-i", DISPLAY, "-frames:v", "1", "/tmp/failed.png"])
             print(log.read_text())
             raise SystemExit("Cky did not hear the first command.")
         time.sleep(3)
         raw = desk.home / "raw.mkv"
-        camera = desk.start(FFMPEG, "-y", "-f", "x11grab", "-framerate", "30", "-draw_mouse", "1" if scene == "settings" else "0", "-video_size", SIZE, "-i", DISPLAY,
+        camera = desk.start(FFMPEG, "-y", "-f", "x11grab", "-framerate", "30", "-draw_mouse", "1" if scene == "settings" else "0", "-video_size", f"{WIDE}x{TALL}", "-i", DISPLAY,
                             "-f", "pulse", "-i", f"{MIC}.monitor", "-c:v", "libx264", "-preset", "ultrafast",
                             "-qp", "12", "-c:a", "pcm_s16le", str(raw), stdin=subprocess.PIPE)
         time.sleep(0.8)
@@ -244,9 +242,8 @@ def film(scene: str, out: Path):
         if app.poll() is not None:
             raise SystemExit("The app closed while filming.")
         camera.communicate(b"q", timeout=20)
-        style = "fontsize=15:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=6:x=12:y=h-30"
-        subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", str(raw), "-vf",
-                        f"{CROP.get(scene, '')}scale=1280:-2:flags=lanczos,drawtext=text='{SCRIPTED if scene in ANSWERS else NOTE}':{style}", "-c:v", "libx264", "-crf", "24", "-preset",
+        subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-ss", "0.6", "-i", str(raw), "-vf",
+                        f"{CROP.get(scene, '')}scale=1280:-2:flags=lanczos", "-c:v", "libx264", "-crf", "24", "-preset",
                         "slow", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-map_metadata", "-1",
                         "-movflags", "+faststart", str(out)], check=True)
         if log.exists():

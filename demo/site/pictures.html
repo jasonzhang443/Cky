@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8"><title>Pictures</title><link rel="stylesheet" href="style.css">
-<style>main{padding-top:26px;max-width:1140px}.g{display:grid;grid-template-columns:1fr 1.15fr;gap:26px}.g>div{background:#fff;border-radius:20px;box-shadow:0 1px 2px #1b183014,0 8px 24px #1b18300f;padding:18px}img,canvas{width:100%;height:330px;object-fit:cover;border-radius:12px;display:block}h2{margin:2px 4px 14px}</style>
+<style>main{padding-top:26px;max-width:1140px}.g{display:grid;grid-template-columns:1fr 1.15fr;gap:26px}.g>div{background:#fff;border-radius:20px;box-shadow:0 1px 2px #1b183014,0 8px 24px #1b18300f;padding:18px}img,canvas{width:100%;height:330px;object-fit:cover;border-radius:12px;display:block}canvas{object-fit:contain}h2{margin:2px 4px 14px}</style>
 <header><b>Pictures</b></header><main><div class="g"><div><h2>Photo</h2><img src="earthrise.jpg" alt=""></div><div><h2>Visitors this year</h2><canvas id="c" width="1040" height="660"></canvas></div></div></main>
 <script>
 const c = document.getElementById("c").getContext("2d"), v = [22, 26, 35, 48, 60, 78, 96, 88, 57, 41, 28, 33];  // the bars have no numbers, so they have to be seen
