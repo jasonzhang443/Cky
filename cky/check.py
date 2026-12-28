@@ -6,6 +6,7 @@ Claude gets only the practice window, as that window draws itself, and never the
 """
 import base64
 import json
+import os
 import platform
 import queue
 import statistics
@@ -151,6 +152,29 @@ class Fence:
             self.look("keys")
             return self._during("keys", act, *args, **more)
         return fenced
+
+
+def spoken() -> str:
+    """Tries the computer's own voice. Only on test machines, because it makes a sound."""
+    from .speaker import Speaker
+    speaker, trouble = Speaker(), []
+    speaker.on_trouble = trouble.append
+    if not speaker.voice:
+        return "this computer has none"
+    took = []
+    for cut in (False, True):  # once to the end, and once cut short
+        began = time.perf_counter()
+        speaker.say("This is a test of the voice that says the answers out loud, with a sentence that takes some seconds.")
+        while not speaker._talking and not trouble and time.perf_counter() - began < 5:
+            time.sleep(0.005)
+        if cut:
+            time.sleep(0.5)
+            began = time.perf_counter()
+            speaker.hush()
+        while speaker._talking and time.perf_counter() - began < 30:
+            time.sleep(0.005)
+        took.append(time.perf_counter() - began)
+    return trouble[0] if trouble else f"spoke for {took[0]:.1f} s, and was silent {took[1] * 1000:.0f} ms after being cut short"
 
 
 class Quiet:
@@ -322,6 +346,9 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
                  trouble[0] if trouble else f"{statistics.median(waits):.0f} ms median to start")
         else:
             lines.append("SKIPPED  microphone on and off: no microphone was found")
+            print(lines[-1], flush=True)
+        if os.environ.get("CI"):  # says what happened, and fails nothing: such a machine may have no sound
+            lines.append(f"      the computer's own voice: {spoken()}")
             print(lines[-1], flush=True)
         if with_model:
             from . import account

@@ -23,6 +23,7 @@ from .lookout import Lookout
 from .runner import Runner
 from .session import Session
 from .settings_window import SettingsWindow
+from .speaker import Speaker
 from .taught import Taught
 from .ui import Bar, Bridge, Cursor, Overlay, pixels
 from .voice import Voice
@@ -103,7 +104,7 @@ def main() -> int:
         settings.pictures = on
         settings.save()
         changed("pictures")
-        window.refresh()
+        ui.settled.emit()
 
     session.pictures = pictures
 
@@ -144,6 +145,23 @@ def main() -> int:
     bar.expand_clicked.connect(lambda: looks.restyle({"compact": False}))
     voice = Voice(settings, session.heard, ui.voice.emit, timings)
     voice.on_speech = eye.needed
+
+    def aloud(on=None) -> bool:
+        if on is not None and on != settings.speak:
+            settings.speak = on
+            settings.save()
+            ui.settled.emit()
+        return settings.speak
+
+    session.speaker, session.aloud = Speaker(), aloud
+    session.speaker.hearing = lambda: voice.hearing
+
+    def voiceless(text):
+        aloud(False)  # or it would fail with every answer
+        ui.failed.emit(f"{text}. I answer on the bar only.")
+
+    session.speaker.on_trouble = voiceless
+    voice.deafened = lambda: session.speaker.speaking and not session.working  # during work it has to hear “stop”
     eye.working = lambda: session.working or bar.typing
 
     ui.status.connect(bar.show_status)
@@ -206,6 +224,7 @@ def main() -> int:
         elif bar.isVisible() and voice.on.is_set():
             voice.set_on(False)
             bar.hide()
+            session.hush()
             eye.on.clear()
             session.lookout.clear()  # nothing is read while the bar is closed
         else:
@@ -258,6 +277,8 @@ def main() -> int:
         elif name == "hotkey":
             watcher.set_hotkey(settings.hotkey)
             window.refresh()
+        elif name == "speak":
+            session.hush()
         elif name == "watch_fps":
             eye.fps = settings.watch_fps
         else:
@@ -290,6 +311,7 @@ def main() -> int:
     window.sign_out.connect(signed_out)
     bar.settings_clicked.connect(show_settings)
     ui.settings.connect(show_settings)
+    ui.settled.connect(window.refresh)
     ui.in_the_way.connect(window.hide)
     ui.in_the_way.connect(guide.hide)
     ui.busy.connect(lambda _: QTimer.singleShot(0, start_afresh))

@@ -103,6 +103,8 @@ class Voice:
     def __init__(self, settings, on_text, on_state, timings):
         self.settings, self.on_text, self.on_state, self.timings = settings, on_text, on_state, timings
         self.on_speech = lambda: None  # someone began to speak
+        self.deafened = lambda: False  # true while Cky itself speaks, which it must not take for the person
+        self.hearing = False           # whether someone is speaking now
         self.audio, self.on = queue.Queue(), threading.Event()
         self._model = self._ear = None
         self._model_name = ""
@@ -177,7 +179,8 @@ class Voice:
         if not self._began:
             self._began = True
             self.on_state("listening" if self._loaded.is_set() else "loading", "")
-        self.audio.put(np.frombuffer(data, np.float32))
+        data = np.frombuffer(data, np.float32)
+        self.audio.put(np.zeros_like(data) if self.deafened() else data)
 
     def _ended(self, why: str):
         self.on.clear()
@@ -227,11 +230,12 @@ class Voice:
                     self.on_state("problem", f"That speech model could not load, so I keep using the one from before: {e}")
                 block = None
             if block is None:
-                cutter, draft = PhraseCutter(self._pause_ms()), None
+                cutter, draft, self.hearing = PhraseCutter(self._pause_ms()), None, False
                 continue
             cutter.pause = max(1, round(self._pause_ms() / 30))  # longer while dictating, without losing what is being said
             before = bool(cutter.blocks)
             phrase = cutter.feed(block)
+            self.hearing = bool(cutter.blocks)
             if cutter.blocks and not before:
                 self.on_speech()
             if (early := cutter.draft()) is not None:

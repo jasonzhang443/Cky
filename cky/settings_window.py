@@ -353,6 +353,7 @@ class SettingsWindow(QWidget):
         self.box, self.typing = None, False  # as in Bar: read by other threads
         self.resize(760, 620)
         self.setMinimumSize(620, 420)
+        self._flags = {}  # the switches that stand for one setting each
         self._drawn, self._show = [], {}  # what needs the skin, and how to show each part of the look
         self._dragging = None
 
@@ -596,6 +597,7 @@ class SettingsWindow(QWidget):
     def _flag(self, name: str, part: str, hint="") -> Switch:
         switch = self._switch(name, lambda on: self._keep(part, on), hint)
         switch.setChecked(getattr(self.settings, part))
+        self._flags[part] = switch
         return switch
 
     def _voice(self):
@@ -610,6 +612,9 @@ class SettingsWindow(QWidget):
         self._flag(f"Listen as soon as {NAME} opens", "listen_at_start")
         self._option("Turn the microphone off after", "mic_off_minutes", {1: "1 quiet minute", 5: "5 quiet minutes (standard)", 15: "15 quiet minutes", 60: "1 quiet hour"})
         self.how = self._hint("")
+        self._card("Speaking")
+        self._flag("Say the answers out loud", "speak", "With this computer's own voice. The microphone is deaf meanwhile, so to cut an answer "
+                   "short, press Esc twice.")
 
     def _claude(self):
         self._card()
@@ -769,7 +774,9 @@ class SettingsWindow(QWidget):
         box.setCurrentIndex(box.findData(now))
 
     def refresh(self):
-        """What may have changed outside the app."""
+        """What may have changed outside this window."""
+        for part, switch in self._flags.items():
+            switch.setChecked(getattr(self.settings, part))
         self.at_login.setChecked(login.starts())
         self.how.setText(f"To start, press {key_names(self.settings.hotkey)}, or click the round button at the left of the bar.")
         threading.Thread(target=lambda: self._found.emit(ear.microphones()), daemon=True).start()

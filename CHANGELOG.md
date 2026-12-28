@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.10.0
+- Spoken answers: say "speak your answers", or use the switch under Voice in the settings, and Cky says Claude's answers out loud with the computer's own voice. News from "Tell me when it says Done" is spoken too. "Stop talking" ends it, and "say that again" repeats the last answer. It's off at first. While Cky speaks, the microphone gets silence, so it can't take its own words for yours. It speaks only when no work is going on, and Esc twice or a new typed request cuts it short.
+- Settings: a switch now follows at once when you change the same thing by saying it, such as "stop looking at my screen".
+
 ## 0.9.0
 - "Tell me when it says Done": Cky watches the screen for those words, then beeps and says so on the bar. "Tell me when it no longer says Uploading" waits until they are gone, and "Done or Failed" waits for either. It needs no Claude, sends nothing and only tells. "What are you watching for?" lists it, and "stop" ends it, or closing the bar. When it isn't about exact words, such as "tell me when the download is finished", it goes to Claude as before.
 - Self-test: before every click, scroll and key press it checks that its practice window is on top there, or has the keyboard. If another window is in the way, it stops and says so instead of acting on that one.

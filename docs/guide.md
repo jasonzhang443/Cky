@@ -26,6 +26,7 @@ Open a web page and try these one at a time:
 | "Press Control B" (Command B on a Mac) | It presses the keys. |
 | "Start dictating" | It types everything you say, with "new line", "new paragraph" and "scratch that", until you say "stop dictating". "New line" can still send in some places, such as a search box or form on a web page on Windows. Slack, Discord and Messages are untested, so try it there first with something harmless. Your next request to Claude comes with what you dictated, so "make that friendlier" works. |
 | "Tell me when it says Done" | It watches the screen for that word, then beeps and tells you on the bar. "Tell me when it no longer says Uploading" waits until the word is gone. The words have to be readable on the screen that Cky watches, and the bar has to stay open. Say "stop watching" to end it. "Stop" and Escape twice end it too. |
+| "Speak your answers" | From then on, it says Claude's answers out loud with your computer's own voice. It can't hear you while it speaks. To cut an answer short, press Escape twice. "Stop talking" turns this off, and "say that again" repeats the last answer. |
 | "Undo that" | It takes back the last thing Cky did, for up to two minutes. |
 | "Again" | It repeats the last command. |
 

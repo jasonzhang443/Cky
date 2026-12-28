@@ -70,6 +70,7 @@ class Settings:
     watch_fps: int = 30              # how often the live watcher looks at the screen
     pictures: bool = True            # let Claude see pictures from the live view while it works; False sends text only
     pictures_agreed: bool = False    # the person was asked once, before the first picture went out
+    speak: bool = False              # say the answers out loud with the computer's own voice
     own_pointer: bool = sys.platform in ("darwin", "win32")  # work with a separate pointer and leave the person's alone
     use_api_key: bool = False        # True lets a pay-per-use ANTHROPIC_API_KEY be used
 

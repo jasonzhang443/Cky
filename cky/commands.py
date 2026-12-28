@@ -86,6 +86,13 @@ PICTURES_OFF = {"stop looking at my screen", "dont look at my screen", "stop loo
                 "stop watching my screen", "dont watch my screen", "no pictures", "turn off pictures", "turn pictures off", "text only"}
 PICTURES_ON = {"you can see pictures", "you can look at my screen", "you can look at pictures", "look at pictures", "look at my screen again",
                "you can watch my screen", "turn on pictures", "turn pictures on", "watch my screen"}
+ALOUD = {f"{p}{s}" for s in ("speak your answers", "say your answers", "say your answers out loud", "read your answers aloud", "read your answers out loud",
+                                "read me your answers", "answer out loud", "answer aloud", "talk to me", "speak to me", "talk back", "use your voice",
+                                "turn on your voice", "turn your voice on", "speak out loud") for p in ("", "please ")}
+SILENT = {f"{p}{s}" for s in ("dont speak", "stop speaking", "stop talking", "stop talking to me", "dont talk", "be quiet", "be silent", "quiet", "shut up",
+                                 "answer silently", "stop reading your answers", "stop saying your answers", "dont speak your answers",
+                                 "dont read your answers", "turn off your voice", "turn your voice off") for p in ("", "please ")}
+REPEAT = {"say that again", "what did you say", "say it again", "pardon", "sorry what did you say"}
 BACK = {"undo that", "undo it", "undo this", "take that back", "take it back", "undo what you did", "undo what you just did",
         "undo the last thing you did", "undo your last step", "reverse that", "put it back", "put that back"}
 _EDITS = {"ctrl+v", "ctrl+x", "ctrl+b", "ctrl+i", "ctrl+u", "backspace", "delete", "ctrl+backspace", "ctrl+z"}

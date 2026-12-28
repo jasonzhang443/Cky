@@ -23,6 +23,9 @@ class Session:
         self._look_at, self._look_words = float("-inf"), ""
         self._back, self._back_at = None, 0.0  # what "undo that" takes back: steps, "taught" or "model"
         self._acts = 0
+        self.speaker = None              # says the answers out loud (speaker.py)
+        self.aloud = lambda on=None: False  # whether it should, and with on it switches that
+        self._to_say = self._last_reply = ""
         self.pictures = lambda on: None  # switches pictures for Claude on or off
         self.lookout = None              # waits for words on the screen (lookout.py)
         self.shut = False                # true while nothing may be asked at all (guard.py)
@@ -73,6 +76,7 @@ class Session:
         if self.shut:
             return
         started = time.perf_counter()
+        self.hush()
         said = commands.said_to_us(text)
         if self._awaiting:
             if said in commands.APPROVE:
@@ -216,6 +220,10 @@ class Session:
             self.ui.reply("Claude can see pictures on your screen while it works." if said in commands.PICTURES_ON else
                           "Claude no longer gets pictures, only words. Say “you can see pictures” to change that.")
             return True
+        if self.speaker and said in commands.ALOUD | commands.SILENT | commands.REPEAT:
+            self.ui.said(text)
+            self._say_or_not(said)
+            return True
         if self.lookout and (done := self.lookout.said(text)):
             self.ui.said(text)
             self.ui.reply(done)
@@ -232,12 +240,42 @@ class Session:
             self._can_take_back("taught")
         return True
 
+    def _say_or_not(self, said: str):
+        self.hush()
+        if not self.speaker.voice:
+            return self.ui.reply("This computer has no voice that I can use.")
+        if said in commands.REPEAT:
+            self.ui.reply(self._last_reply or "I haven't said anything yet.")
+            if not self.working:
+                self.speaker.say(self._last_reply)
+            return
+        on = said in commands.ALOUD
+        self.aloud(on)
+        done = "I'll say my answers out loud. Say “stop talking” to end that." if on else "I'll answer on the bar only."
+        self.ui.reply(done)
+        if on and not self.working:
+            self.speaker.say("I'll say my answers out loud.")
+
+    def hush(self):
+        self._to_say = ""
+        if self.speaker:
+            self.speaker.hush()
+
+    def _tell(self, text: str):
+        """Out loud too, if that is wanted. Never while work goes on, when the microphone has to hear “stop”."""
+        if text and self.speaker and self.aloud() and not self._stopping:
+            if self.working or self._awaiting:
+                self._to_say = text
+            elif not self.dictation:
+                self.speaker.say(text)
+
     def spotted(self, text: str) -> bool:
         """The lookout has news. An open question comes first, so then it is told a little later."""
         if self._awaiting or self.shut:
             return False
         self.ui.reply(text)
         self.ui.beep()
+        self._tell(text)
         return True
 
     def notes(self) -> str:
@@ -269,6 +307,7 @@ class Session:
     def stop(self, why: str, watching: bool = False):
         """watching: go on waiting for words on the screen, which is no act."""
         self.runner.hands.halt()
+        self.hush()
         if self.lookout and not watching:
             self.lookout.clear()
         self.end_dictation()
@@ -330,23 +369,29 @@ class Session:
         self.is_busy = on
         self.ui.busy(on)
         if on:
-            return
+            return self.hush()
         if self.runner.by_model != self._acts:
             self._can_take_back("model")
         with self._lock:
             self._stopping, text, self._after_stop = False, self._after_stop, ""
         if text:
-            self.submit(text)
+            return self.submit(text)
+        later, self._to_say = self._to_say, ""
+        self._tell(later)
 
     def status(self, text: str):
         if not text.startswith("("):
             self.ui.status(text)
 
     def reply(self, text: str):
-        self.ui.reply("" if text.strip().strip(".").lower() == "(not for me)" else text)
+        text = "" if text.strip().strip(".").lower() == "(not for me)" else text
+        self.ui.reply(text)
+        self._last_reply = text or self._last_reply
+        self._tell(text)
 
     def failed(self, text: str):
         self.ui.failed(text)
+        self._tell(text)
 
     def draw(self, shapes: list[dict]):
         self.ui.draw(shapes)
