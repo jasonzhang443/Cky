@@ -20,7 +20,7 @@
 
 ### Ask about anything you see
 
-Photos, charts, a whole page. Just ask.
+Photos, charts, a whole page. Just ask. Say "speak your answers" to hear them out loud.
 
 <img src="docs/media/pictures.gif" width="100%" alt="Cky describes a photo of Earth above the Moon and finds the busiest month in a chart">
 
