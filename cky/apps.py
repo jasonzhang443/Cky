@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
 
@@ -42,6 +43,13 @@ def pick_window(windows: list[tuple], wanted: str) -> int | None:
             if test(title, program):
                 return window
     return None
+
+
+def windows_of(windows: list[tuple], wanted: str) -> list[int]:
+    """All windows of an app, by its own name only: a page that mentions the name in its title is not one of them."""
+    names = {_key(wanted), ALIASES.get(_key(wanted), _key(wanted))} - {""}
+    return [window for title, program, window in windows if title != "Program Manager"  # the desktop itself
+            and (_key(program) in names or _key(re.split(r" [-\u2013\u2014|] ", title)[-1]) in names)]
 
 
 class Apps:
@@ -94,6 +102,56 @@ class Apps:
                     raise ValueError(f"Windows did not let {target!r} come to the front; click it in the taskbar")
                 return
         self.open(target)
+
+    def _running(self, target: str):
+        """The app with this name, if it runs now, on a Mac."""
+        import os
+
+        from AppKit import NSWorkspace
+        path = self.find(target)
+        return next((a for a in NSWorkspace.sharedWorkspace().runningApplications()
+                     if path and a.bundleURL() is not None and os.path.realpath(a.bundleURL().path()) == os.path.realpath(path)), None)
+
+    def close(self, target: str, wait=time.sleep) -> str:
+        """Asks an app to close, as its own menu would, so it can still ask about unsaved work. Gives what to tell."""
+        if sys.platform == "win32":
+            from .windows_apps import ask_to_close, open_windows
+            mine = windows_of(open_windows(), target)
+            for window in mine:
+                ask_to_close(window)
+
+            def open_still():
+                return bool(windows_of(open_windows(), target))
+        elif sys.platform == "darwin":
+            mine = self._running(target)
+            if mine is not None and not mine.terminate():
+                raise ValueError(f"{target} can't be closed that way")
+
+            def open_still():
+                return not mine.isTerminated()
+        else:
+            raise ValueError("apps can only be closed on Windows and on a Mac")
+        if not mine:
+            return f"{target} isn't open."
+        for _ in range(30):
+            if not open_still():
+                return f"{target} is closed."
+            wait(0.1)
+        return f"I asked {target} to close, but it is still open. It may be asking you something."
+
+    def hide(self, target: str) -> str:
+        if sys.platform == "win32":
+            from .windows_apps import minimize, open_windows
+            mine = windows_of(open_windows(), target)
+            for window in mine:
+                minimize(window)
+        elif sys.platform == "darwin":
+            mine = self._running(target)
+            if mine is not None:
+                mine.hide()
+        else:
+            raise ValueError("apps can only be hidden on Windows and on a Mac")
+        return f"{target} is out of the way." if mine else f"{target} isn't open."
 
     @staticmethod
     def launch(app_id: str) -> None:

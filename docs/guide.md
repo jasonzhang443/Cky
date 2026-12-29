@@ -23,6 +23,7 @@ Open a web page and try these one at a time:
 | "Keep scrolling" | The page scrolls by itself. Say "faster", "slower" or "stop". Start gently with "scroll slowly". It ends at the end of the page, when you type, or when you ask for something else. |
 | "Go back" | The browser goes back. |
 | "Open Notepad" or "Open Notes" | The app opens. |
+| "Close Chrome" or "Hide Slack" | The app closes or gets out of the way. An app with unsaved work can still ask you about it. "Undo that" brings it back. |
 | "Type hello from Cky" | It types into the front window. |
 | "Press Control B" (Command B on a Mac) | It presses the keys. |
 | "Start dictating" | It types everything you say, with "new line", "new paragraph" and "scratch that", until you say "stop dictating". "New line" can still send in some places, such as a search box or form on a web page on Windows. Slack, Discord and Messages are untested, so try it there first with something harmless. Your next request to Claude comes with what you dictated, so "make that friendlier" works. |

@@ -141,6 +141,17 @@ def bring_to_front(window: int) -> bool:
     return _in_front(user32, window)
 
 
+def ask_to_close(window: int) -> None:
+    """What the cross in its corner does."""
+    user32 = _api()
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.PostMessageW(window, 0x10, 0, 0)
+
+
+def minimize(window: int) -> None:
+    _api().ShowWindow(window, 6)
+
+
 def _in_front(user32, window: int) -> bool:
     for _ in range(20):
         if user32.GetForegroundWindow() == window:

@@ -7,7 +7,7 @@ import re
 import sys
 from urllib.parse import quote_plus
 
-from . import arrange
+from . import NAME, arrange
 
 # The app's name, Cky, and what speech recognition writes for it. Real words count only after "hey" or before a pause.
 CALLED = re.compile(r"^(?:(?:hey|ok|okay)[\s,]+(?:cky|c\.? ?k\.? ?y|sky|kai|kye|ski)|cky|c\.? ?k\.? ?y|sky(?=[,.!]))\b[\s,.!]*", re.I)
@@ -107,6 +107,8 @@ def backwards(steps: list[dict]) -> list[dict] | None:
         steps = [{"do": "scroll", "direction": steps[0]["direction"], "amount": max(1, min(50, steps[0].get("count", 1)))}]
     if all(s["do"] == "scroll" for s in steps):
         return [{**s, "direction": _OTHER_WAY[s["direction"]]} for s in reversed(steps)]
+    if all(s["do"] in ("close", "hide") for s in steps):
+        return [{"do": "switch", "target": s["target"]} for s in reversed(steps) if not s.get("told", "").endswith("isn't open.")] or None
     if all(s["do"] == "arrange" and s.get("was") for s in steps):
         return [{"do": "arrange", "place": s["place"], "back": s["was"]} for s in reversed(steps)]
     if all(s["do"] in ("volume", "mute") and "was" in s for s in steps):
@@ -197,6 +199,9 @@ def _one(text: str, find_app, on_screen) -> list[dict] | None:
     if m := re.fullmatch(r"(?:open|launch|start)(?: up)?\s+(.+)", text, re.I):
         if find_app(m[1]):
             return [{"do": "open", "target": m[1]}]
+    if (m := re.fullmatch(r"(close|quit|exit|minimize|hide)(?: down)?(?: the| my)? (.+?)(?: app| application| completely)?", text, re.I)) and not on_screen(low):
+        if find_app(m[2]) and plain(m[2]) != NAME.lower():  # something on the screen with this very name comes first
+            return [{"do": "hide" if m[1].lower() in ("minimize", "hide") else "close", "target": m[2]}]
     if m := re.fullmatch(r"(?:(?:switch|switch back|go|go back|take me) to|bring up)\s+(?:the )?(.+?)(?: (?:app|window))?", text, re.I):
         if find_app(m[1]):
             return [{"do": "switch", "target": m[1]}]
@@ -217,7 +222,8 @@ def _one(text: str, find_app, on_screen) -> list[dict] | None:
     return None
 
 
-def parse(text: str, find_app, on_screen=lambda words: 0) -> list[dict] | None:
+def parse(text: str, find_app, on_screen=lambda words: 0, more=lambda part: None) -> list[dict] | None:
+    """more: gives the steps for a part of a sentence that other files know about, such as the volume."""
     text = FILLER.sub("", CALLED.sub("", text.strip()))
     if places := arrange.said(plain(text), find_app):
         return places
@@ -225,7 +231,9 @@ def parse(text: str, find_app, on_screen=lambda words: 0) -> list[dict] | None:
     if len(parts) > 1:
         steps = []
         for part in parts:
-            got = _one(part, find_app, on_screen) or arrange.said(plain(part), find_app)
+            got = _one(part, find_app, on_screen) or arrange.said(plain(part), find_app) or more(part)
+            if got is None and steps and steps[-1]["do"] in ("open", "close", "hide") and find_app(part):
+                got = [{"do": steps[-1]["do"], "target": part.strip(" .!?")}]  # "close Chrome and Slack"
             if got is None:
                 # "type salt and pepper" is one command; a mixed sentence is for the model.
                 verb = re.match(r"type\b", text, re.I)

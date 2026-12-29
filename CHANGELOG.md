@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.21.0
+- "Close Chrome", "Quit Slack", "Hide Spotify" and "Close Chrome and Slack" work at once, without Claude. Cky asks the app to close, as its own menu would, so it can still ask about unsaved work, and tells you if it stays open. "Undo that" opens it again.
+- One sentence can hold more kinds of commands without Claude: "Set the volume to 30 and open Spotify", "Close Slack and lock the screen".
+
 ## 0.20.0
 - "Keep scrolling" and "Scroll slowly" let a page scroll by itself, so you can read with your hands free. "Faster" and "slower" change the pace while it goes. It ends when you say "stop", press Escape twice, type, or ask for something else, and at the end of the page. "Undo that" scrolls back.
 

@@ -127,7 +127,7 @@ class Session:
                 picked = self.numbers.steps(text) if self.numbers else None
                 picked = picked or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None) or computer.steps(text) or rolling.steps(text)
                 steps = picked or self._last if picked or said in commands.AGAIN else commands.parse(text, self.runner.apps.find,
-                                                                                  lambda words: len(self.runner.eye.scene.matches(words)))
+                                                                                  lambda words: len(self.runner.eye.scene.matches(words)), computer.steps)
             if not steps and self.numbers:
                 steps = self.numbers.choose(text)
                 if isinstance(steps, str):  # it has put numbers on what could be meant
@@ -382,8 +382,9 @@ class Session:
         if commands.said_to_us(text) not in commands.BACK:
             self._can_take_back(steps)
         ms = self.timings.add("local_command", started)
-        if (told := steps[-1].get("told")) != "":
-            self.ui.reply(told or f"Done in {ms / 1000:.2f} s")
+        told = [s["told"] for s in steps if "told" in s]
+        if told != [""]:
+            self.ui.reply(" ".join(told) or f"Done in {ms / 1000:.2f} s")
 
     def stop(self, why: str, watching: bool = False):
         """watching: go on waiting for words on the screen, which is no act."""

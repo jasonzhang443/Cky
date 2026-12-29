@@ -138,6 +138,10 @@ class Runner:
             self.apps.open(step["target"])
         elif do == "switch":
             self.apps.switch(step["target"])
+        elif do == "close":
+            step["told"] = self.apps.close(step["target"], hands.wait)
+        elif do == "hide":
+            step["told"] = self.apps.hide(step["target"])
         elif do == "arrange":
             step["was"] = arrange.carry_out(step, hands, self.apps)
         elif do == "roll":
