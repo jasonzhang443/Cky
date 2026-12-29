@@ -25,6 +25,12 @@ LINES = {"new line": 1, "newline": 1, "next line": 1, "new paragraph": 2, "next 
 # and web pages that look for Shift still find it.
 LINE_KEYS = "shift+alt+enter" if sys.platform == "darwin" else "shift+enter"
 SCRATCH = {"scratch that", "delete that", "erase that", "strike that", "undo that", "remove that", "scrap that", "scratched that", "scratch not"}
+NUMBERS = {w: n for n, w in enumerate("one two three four five six seven eight nine ten".split(), 1)}
+# Corrections. They only count as such if the words were dictated a moment ago; otherwise they are typed like anything else.
+CHANGE = re.compile(r"(?:change|replace|correct) (?:the words? )?[\"“]?(?P<a>.+?)[\"”]? (?:to|with|by|into) [\"“]?(?P<b>.+?)[\"”]?[.!?]*", re.I)
+SHAPE = re.compile(r"(?P<how>capitalize|capitalise|uppercase|all caps|lowercase|put|delete|remove|erase) (?:the words? )?[\"“]?(?P<a>.+?)[\"”]?(?P<quotes> in quotes| in quotation marks)?[.!?]*", re.I)
+LAST = re.compile(r"(?:delete|erase|remove) the last (?:(?P<n>\w+) )?words?")
+FAR = 400  # letters that are typed again at most to correct something before them
 HOW = "Dictating. Say “new line”, “scratch that” or “stop dictating”."
 NO_SPACES = re.compile(r"[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]$")  # Chinese and Japanese are written without them
 
@@ -101,23 +107,82 @@ class Dictation:
                 with self.session.acting():
                     self._phrase(text, asked)
             except Stopped:
-                pass
+                self.touched()  # it may have been stopped halfway, so what is there is no longer known
             except ValueError as e:
                 self.session.ui.failed(str(e))
         self.session.dictated(self._text)
+
+    def _corrected(self, text: str) -> tuple[int, str] | None:
+        """Which phrase a correction is about, and how it should read. None if this is no correction."""
+        text = FILLER.sub("", CALLED.sub("", text.strip()))
+        if (m := LAST.fullmatch(plain(text))) and self._typed:
+            count = NUMBERS.get(m["n"] or "one") or (int(m["n"]) if m["n"].isdigit() else 0)
+            if not count:
+                return None
+            while len(self._typed) > 1 and len(self._typed[-1].split()) < count:
+                self._typed[-2:] = ["".join(self._typed[-2:])]  # the words were said in more than one phrase
+            words = list(re.finditer(r"\s*\S+", self._typed[-1]))
+            return len(self._typed) - 1, self._typed[-1][:words[-min(count, len(words))].start()] if words else ""
+        if m := CHANGE.fullmatch(text):
+            def to(old):
+                return m["b"][:1].upper() + m["b"][1:] if old[:1].isupper() and m["a"][:1].islower() else m["b"]
+        elif (m := SHAPE.fullmatch(text)) and (m["how"].lower() == "put") == bool(m["quotes"]):
+            how = m["how"].lower()
+
+            def to(old):
+                return (f"“{old}”" if how == "put" else old[:1].upper() + old[1:] if how.startswith("capital") else
+                        old.lower() if how == "lowercase" else old.upper() if how in ("uppercase", "all caps") else "")
+        else:
+            return None
+        if m["a"].lower() in ("that", "it", "this"):
+            if not self._typed or m.re is CHANGE:
+                return None
+            last = self._typed[-1]
+            bare = last.strip()
+            return len(self._typed) - 1, last.replace(bare, to(bare), 1) if bare else last
+        gone = m.re is SHAPE and not to("x")
+        wanted = re.compile((r"\s*" if gone else "") + rf"(?<!\w){re.escape(m['a'])}(?!\w)", re.I)
+        for n in reversed(range(len(self._typed))):
+            if found := list(wanted.finditer(self._typed[n])):
+                at = found[-1]
+                return n, self._typed[n][:at.start()] + to(at[0]) + self._typed[n][at.end():]
+        return None
+
+    def _correct(self, n: int, new: str) -> list[dict] | None:
+        """The steps that turn phrase n into this: back to the first difference, and from there on again. None if it is too far."""
+        old, rest = self._typed[n], "".join(self._typed[n + 1:])
+        if old == new:
+            return []
+        same = 0
+        while same < min(len(old), len(new)) and old[same] == new[same]:
+            same += 1
+        same = max(old.rfind(" ", 0, same + 1), 0)  # from a whole word on, so that no letter is cut in two
+        gone, again = old[same:] + rest, new[same:] + rest
+        if len(gone) > FAR:
+            return None
+        count = letters(gone)
+        self._text = self._text[:len(self._text) - len(gone)] + again
+        self._typed[n:n + 1] = [new] if new else []
+        lines = [{"do": "key", "keys": LINE_KEYS, "times": len(part)} if part[0] == "\n" else {"do": "type", "text": part}
+                 for part in re.findall(r"\n+|[^\n]+", again)]
+        return [*({"do": "key", "keys": "backspace", "times": min(50, count - k)} for k in range(0, count, 50)), *lines]
 
     def _phrase(self, text: str, asked: int):
         session, said = self.session, plain(text)
         hands = session.runner.hands
         if not session.runner.begin(asked):
             return
-        if said in LINES:
+        if self._typed and getattr(hands.pointer, "person_at", 0) > self._typed_at:
+            self.touched()
+        if said not in SCRATCH and (fix := self._corrected(text)):
+            if (steps := self._correct(*fix)) is None:
+                return session.ui.status("That is too far back for me to correct. " + HOW)
+            typed = ""
+        elif said in LINES:
             if not takes_lines():
                 return session.ui.status("This box has no room for a new line, and pressing Enter could send it. " + HOW)
             steps, typed = [{"do": "key", "keys": LINE_KEYS, "times": LINES[said]}], "\n" * LINES[said]
         elif said in SCRATCH:
-            if getattr(hands.pointer, "person_at", 0) > self._typed_at:
-                self.touched()
             if not self._typed:
                 return session.ui.status("I can't tell what to delete, because you typed or clicked since. " + HOW
                                          if self._text else HOW)

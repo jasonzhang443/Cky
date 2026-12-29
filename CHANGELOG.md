@@ -2,6 +2,9 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.22.0
+- While dictating, correct what you said by voice: "change Monday to Tuesday", "capitalize friday", "put nice in quotes", "delete the last two words". Cky goes back only as far as needed and types the rest again. If the words weren't dictated a moment ago, or you clicked or typed since, the sentence is typed like any other.
+
 ## 0.21.0
 - "Close Chrome", "Quit Slack", "Hide Spotify" and "Close Chrome and Slack" work at once, without Claude. Cky asks the app to close, as its own menu would, so it can still ask about unsaved work, and tells you if it stays open. "Undo that" opens it again.
 - One sentence can hold more kinds of commands without Claude: "Set the volume to 30 and open Spotify", "Close Slack and lock the screen".

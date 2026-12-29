@@ -146,3 +146,44 @@ def test_a_flag_right_after_an_emoji():
 def test_signs_go_one_by_one():
     from cky.dictation import letters
     assert letters("नमस्ते") == 6 and letters("ที่นี่") == 6 and letters("مَرْحَبًا") == 9 and letters("café") == 4
+
+
+@pytest.mark.parametrize("said, now", [
+    (["See you on Monday", "at the office.", "Change Monday to Tuesday."], "See you on Tuesday at the office."),
+    (["See you on Monday at the office.", "Replace the word office with cafe"], "See you on Monday at the cafe."),
+    (["Hello there Sam", "correct hello to good morning"], "Good morning there Sam"),
+    (["one two two", "change two to three"], "one two three"),
+    (["The meeting is on friday.", "capitalize friday"], "The meeting is on Friday."),
+    (["I love the word nice", "put nice in quotes"], "I love the word “nice”"),
+    (["this is urgent", "all caps urgent"], "this is URGENT"),
+    (["this is very very good", "delete the word very"], "this is very good"),
+    (["Dear Mia", "new line", "see you Monday", "new line", "Sam", "change Mia to Ana"], "Dear Ana\nsee you Monday\nSam"),
+    (["we could meet at noon", "delete the last two words"], "we could meet"),
+    (["we could", "meet at noon", "delete the last four words", "wait"], "we wait"),
+    (["only this", "delete the last nine words"], ""),
+    (["first", "second", "change first to third", "scratch that"], "third"),
+    (["flags 🇫🇷 and é here", "change here to there"], "flags 🇫🇷 and é there")])
+def test_corrections(d, said, now):
+    d.say("Start dictating.", *said)
+    assert d.page.text == now and d.dictation._text == now
+    assert not d.brain.asked
+
+
+@pytest.mark.parametrize("words", ["change trains to buses", "delete the old files", "put the milk in the fridge", "capitalize on that",
+                                   "remove the lid with care", "change it to blue"])
+def test_what_only_sounds_like_a_correction_is_typed(d, words):
+    d.say("Start dictating.", "Hello Sam.", words)
+    assert d.page.text == "Hello Sam. " + words
+
+
+def test_no_correction_after_a_click(d):
+    from types import SimpleNamespace
+    d.say("Start dictating.", "See you Monday")
+    d.runner.hands.pointer = SimpleNamespace(person_at=time.monotonic())
+    d.say("change Monday to Tuesday")
+    assert d.page.text == "See you Monday change Monday to Tuesday"  # nothing was deleted at an unknown place
+
+
+def test_too_far_back_changes_nothing(d):
+    d.say("Start dictating.", "Dear Mia", "word " * 100, "change Mia to Ana")
+    assert d.page.text.startswith("Dear Mia word") and "too far back" in str(d.ui.log)
