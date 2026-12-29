@@ -32,6 +32,9 @@ Open a web page and try these one at a time:
 | "Put Chrome on the left and Notes on the right" | Both windows go side by side. Cky opens an app that isn't open yet. |
 | "Copy the email address" | Cky copies it from the screen, even out of a picture or a paused video. Also a phone number, a link, a code ("copy the code"), or "copy the line that says Total". If it sees several, it lists them, and you say "the second one". It reads what is on the screen, so check look-alikes such as 0 and O. |
 | "Copy the text on this page" | The text you can see goes to the clipboard, in paragraphs. "Copy everything on the screen" takes the menus too. |
+| "Set the volume to 30" | Exactly that. Also "full volume", "mute", "unmute" and "what's the volume?". |
+| "How much battery is left?" | It answers at once. |
+| "Lock the screen" | It locks the computer, as you would when you walk away. |
 | "Speak your answers" | From then on, it says Claude's answers out loud with your computer's own voice. It can't hear you while it speaks. To cut an answer short, press Escape twice. "Stop talking" turns this off, and "say that again" repeats the last answer. |
 | "What's 15% of 240?" | It answers at once, without Claude. "Times 3" goes on with the result, and "type the answer" writes it where you are typing. Units and dates work too: "10 miles in kilometers", "a 20% tip on 45", "how many days until Friday?", "what time is it?". |
 | "Add milk and eggs to my shopping list" | It keeps the list on your computer. "What's on my shopping list?" tells you, "take milk off my shopping list" removes it, and "type my shopping list" writes it where you are typing. "My to-do list" and "my packing list" work the same way. For any other, say "make a list called camping" first. This works without Claude. |

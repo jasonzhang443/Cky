@@ -14,6 +14,7 @@ key ctrl+s, optionally ending "x3" to repeat
 open an app name, or an https address
 switch an app name or window title, to go to a window that is already open
 arrange left half, or "arrange right half: Notes" for an app, to place a window; also top, bottom half, left, middle, right third, top left corner (and so on), middle, full
+volume 30
 wait_for some words, optionally ending "within 20" seconds
 wait 1.5
 T is an item number such as 12, words on screen such as Save, or a point such as @640,380"""
@@ -56,6 +57,8 @@ def parse_step(line: str) -> dict:
         return {"do": "key", "keys": m[1], "times": int(m[2] or 1)}
     if verb in ("open", "switch") and rest:
         return {"do": verb, "target": rest}
+    if verb == "volume" and re.fullmatch(r"\d+%?", rest) and int(rest.rstrip("%")) <= 100:
+        return {"do": "volume", "level": int(rest.rstrip("%"))}
     if verb == "arrange":
         place, _, app = rest.partition(":")
         place = place.strip().lower().removeprefix("the ")

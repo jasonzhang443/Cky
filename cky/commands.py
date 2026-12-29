@@ -107,6 +107,8 @@ def backwards(steps: list[dict]) -> list[dict] | None:
         return [{**s, "direction": _OTHER_WAY[s["direction"]]} for s in reversed(steps)]
     if all(s["do"] == "arrange" and s.get("was") for s in steps):
         return [{"do": "arrange", "place": s["place"], "back": s["was"]} for s in reversed(steps)]
+    if all(s["do"] in ("volume", "mute") and "was" in s for s in steps):
+        return [{"do": "volume", "level": s["was"]} if s["do"] == "volume" else {"do": "mute", "on": s["was"]} for s in reversed(steps)]
     edit = lambda s: s["do"] == "type" or s["do"] == "key" and s["keys"].replace("cmd+", "ctrl+").replace("alt+", "ctrl+") in _EDITS
     if all(map(edit, steps)):  # one undo for each, since most apps take back typing in one go
         return [{"do": "key", "keys": SHORTCUTS["undo"], "times": len(steps)}]

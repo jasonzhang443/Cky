@@ -563,6 +563,7 @@ class Eye:
                         self._news.notify_all()
                 time.sleep(max(0.001, 1 / self.fps - (time.perf_counter() - started)))
 
+    LEAKS = 3  # so many pictures that show our windows, though they should not, end the trust in them
     TRIES, TRY_S = 20, 1.0  # how often to compare before giving up, since something may move meanwhile, and how soon again
 
     def _shot(self, grabber, area: dict) -> np.ndarray:
@@ -649,7 +650,10 @@ class Eye:
                 spot[:] = clean
                 seen.append((box, spot, (left, top, right, bottom)))
         self.saw_tags |= bool(seen)
-        self.tags_left_out += bool(seen) and self._without
+        if self._without and len(seen) > max(2, len(boxes) / 2):  # most of the numbers are there, so this can't be chance
+            self.tags_left_out += 1
+            if self.tags_left_out >= self.LEAKS and self._trust:
+                self._trust, self.trust_note = False, f"not used, because {len(seen)} of {len(boxes)} numbers were in it all the same"
         for box, spot, (left, top, right, bottom) in seen:
             # The page may have changed since. Then the old piece is wrong, and the color around the tag is a better guess.
             edge = np.concatenate([shot[max(0, top - 1), left:right], shot[min(tall - 1, bottom), left:right],

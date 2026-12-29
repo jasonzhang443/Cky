@@ -4,7 +4,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import commands
+from . import commands, computer
 from .dictation import HOW, Dictation, asks_to_start
 from .hands import Stopped
 
@@ -117,7 +117,7 @@ class Session:
                 text = text if steps else "Undo the last thing that was done for me, and only that."
             else:
                 picked = self.numbers.steps(text) if self.numbers else None
-                picked = picked or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None)
+                picked = picked or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None) or computer.steps(text)
                 steps = picked or self._last if picked or said in commands.AGAIN else commands.parse(text, self.runner.apps.find,
                                                                                   lambda words: len(self.runner.eye.scene.matches(words)))
             if not steps and self.numbers:
@@ -268,6 +268,10 @@ class Session:
             if self.copying.changed():
                 self._did_locally = [*self._did_locally[-9:], f"“{text}”: copied that from the screen to the clipboard"]
                 self._can_take_back("copied")
+            return True
+        if answer := computer.said(text):
+            self.ui.said(text)
+            self.reply(answer)
             return True
         if self.lists and (done := self._list_said(text)):
             self.ui.said(text)

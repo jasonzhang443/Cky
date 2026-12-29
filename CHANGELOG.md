@@ -2,6 +2,11 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.19.0
+- "Set the volume to 30", "Full volume", "What's the volume?", "How much battery is left?" and "Lock the screen", all without Claude. "Undo that" brings the old volume back.
+- "Mute" and "Unmute" now do what they say. Before, both pressed the same key, so "Unmute" could mute.
+- Macs: the picture without Cky's own windows, added in 0.13.0, still showed them on the test Mac. The check at the start could not notice that. Now Cky notices it from its number tags, and then goes back to the ordinary picture, in which it covers the tags up. Its pointer and shapes can still show in what it sees there. The self-test now reports more about this.
+
 ## 0.18.0
 - Copy what you see, by voice: "Copy the email address", "Copy the phone number", "Copy the link", "Copy the code", "Copy the line that says Total", "Copy the text on this page". It works on anything Cky can read, also where nothing can be selected, such as in a picture, a paused video or a dialog. If there are several, Cky lists them, and "the second one" picks one.
 - This happens on your computer. Claude is told that something was copied, not what. "Undo that" brings back the text your clipboard had before.

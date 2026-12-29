@@ -3,7 +3,7 @@ import re
 import threading
 import time
 
-from . import arrange
+from . import arrange, computer
 from .eye import BAR, Eye
 from .hands import Hands, Stopped
 
@@ -139,6 +139,8 @@ class Runner:
             self.apps.switch(step["target"])
         elif do == "arrange":
             step["was"] = arrange.carry_out(step, hands, self.apps)
+        elif do in ("volume", "mute", "lock"):
+            computer.carry_out(step, hands)
         elif do == "wait_for":
             seconds = max(0.0, min(60.0, float(step.get("seconds", 10))))
             if not self.eye.wait_for(step["target"], seconds, hands.stop) and not hands.stop.is_set():

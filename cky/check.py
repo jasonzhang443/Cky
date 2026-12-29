@@ -189,6 +189,33 @@ def spoken() -> str:
     return into_memory + (trouble[0] if trouble else f"spoke for {took[0]:.1f} s, and was silent {took[1] * 1000:.0f} ms after being cut short")
 
 
+def ways_to_look(eye, overlay) -> str:
+    """In which kinds of picture the numbers can be seen, and which windows the system lists as ours. For the report."""
+    import Quartz
+
+    from .mac_screen import Others
+    others, (boxes, color), area = Others(), overlay.tags(), eye.area  # not the watcher's own, which is in use
+    ids = others._wanted()
+    listed = Quartz.CGWindowListCopyWindowInfo(1, 0) or []
+    mine = [w for w in listed if int(w["kCGWindowOwnerPID"]) == os.getpid()]
+
+    def seen(shot):
+        if shot is None:
+            return "no picture"
+        wide = shot.shape[1] / area["width"]
+        spots = [shot[round((y - area["top"]) * wide):round((y - area["top"] + h) * wide), round((x - area["left"]) * wide):round((x - area["left"] + w) * wide)]
+                 for x, y, w, h in boxes]
+        return f"{sum(s.size > 0 and eye._share(s, color) > 0.3 for s in spots)} of {len(boxes)}"
+
+    def picture(names):
+        others._wanted = lambda: names
+        return others.picture(area)
+    numbers = [int(w["kCGWindowNumber"]) for w in mine]
+    kinds = ", ".join(f"level {w.get('kCGWindowLayer')} sharing {w.get('kCGWindowSharingState')}" for w in mine)
+    return (f"{len(listed)} windows, {len(mine)} ours ({kinds}), {sum(n in ids for n in numbers)} of them asked for by mistake; numbers seen: "
+            f"without ours {seen(picture(ids))}, only ours {seen(picture(numbers))}, only the back half {seen(picture(ids[len(ids) // 2:]))}")
+
+
 def steady_numbers(eye, runner, window) -> tuple[bool, str]:
     """Puts numbers on everything, as "show numbers on everything" does, and sees if they stay and can be clicked."""
     from PySide6.QtGui import QRegion
@@ -233,6 +260,11 @@ def steady_numbers(eye, runner, window) -> tuple[bool, str]:
         numbers.said("show numbers on everything")
         wait(0.3)
         first = ours()
+        if sys.platform == "darwin" and eye.others:
+            try:
+                eye.seen_how = ways_to_look(eye, overlay)
+            except Exception as e:  # only for the report
+                eye.seen_how = f"could not be told: {e!r}"
         wait(2.5)
         kept = sum(ours().get(n) == text for n, text in first.items())
         flash = next((n for n, text in ours().items() if text == "Flash"), None)
@@ -439,10 +471,24 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             steady, how = steady_numbers(eye, r, window)
             note(steady, "numbers stay in place", how)
             if eye.trust_note:
+                lines.append(f"      ways to look: {getattr(eye, 'seen_how', 'not tried')}")
+                print(lines[-1], flush=True)
                 lines.append(f"      a picture without {NAME}'s own windows: {eye.trust_note}; "
                              f"while one was showing, {eye.left_out} pictures without it and {eye.left_in} with it; "
                              f"a number was seen in {eye.tags_left_out} of the pictures without")
                 print(lines[-1], flush=True)
+        step = "the volume"
+        try:
+            from .computer import here
+            system = here()
+            level, muted = system.sound()
+            system.set_level(level)
+            system.set_mute(muted)
+            told = f"read as {level}%, set to the same, and read as {system.sound()[0]}% again"
+        except Exception as e:  # a test machine may have no speaker
+            told = f"can't be set here: {e}"
+        lines.append(f"      the volume: {told}")
+        print(lines[-1], flush=True)
         if fence:
             step = "a window"
             note(*arranged(r, hands, fence, window))

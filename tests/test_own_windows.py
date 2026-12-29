@@ -85,3 +85,23 @@ def test_what_comes_up_while_the_picture_is_taken_is_left_out_too(eye):
         return take(area)
     eye.screen.grab = grab
     assert (eye._shot(eye.screen, AREA) == eye.screen.page).all() and eye.left_out == 1 and not eye.left_in
+
+
+def test_a_way_that_shows_the_numbers_after_all_is_no_longer_used(eye):
+    eye._shot(eye.screen, AREA)
+    assert eye._trust
+    boxes = [(10, 10, 12, 10), (40, 10, 12, 10), (70, 10, 12, 10)]
+    eye.tags = lambda: (boxes, (250, 10, 250))
+    eye.drawn, eye._frame, eye._frame_area = lambda: True, np.zeros((100, 200, 4), np.uint8), AREA
+
+    def leaks(area):
+        shot = np.zeros((100, 200, 4), np.uint8)
+        for x, y, w, h in boxes:
+            shot[y:y + h, x:x + w, :3] = (250, 10, 250)
+        return shot
+    eye.others = leaks
+    for _ in range(eye.LEAKS):
+        shot = eye._shot(eye.screen, AREA)
+        eye._without_tags(shot, AREA)
+        assert not shot[:, :, :3].any(), "the numbers are taken out in any case"
+    assert eye._trust is False and "3 of 3 numbers" in eye.trust_note
