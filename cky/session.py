@@ -4,7 +4,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import commands, computer
+from . import commands, computer, rolling
 from .dictation import HOW, Dictation, asks_to_start
 from .hands import Stopped
 
@@ -91,6 +91,14 @@ class Session:
                 return self.answer(False)
         if said in commands.STOP:
             return self.stop("Stopped.")
+        if (roll := self.runner and self.runner.roll) and not self._awaiting:
+            if done := roll.said(text):
+                self.ui.said(text)
+                return self.ui.status(done)
+            roll.on = False  # something else is wanted now, and it can begin once the last notch is done
+            end = time.perf_counter() + 1
+            while self._local and time.perf_counter() < end:
+                time.sleep(0.005)
         self.end_dictation()  # this was typed into our own bar, so it is a request
         if asks_to_start(text) and not self._awaiting:
             return self.start_dictation(text)
@@ -117,7 +125,7 @@ class Session:
                 text = text if steps else "Undo the last thing that was done for me, and only that."
             else:
                 picked = self.numbers.steps(text) if self.numbers else None
-                picked = picked or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None) or computer.steps(text)
+                picked = picked or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None) or computer.steps(text) or rolling.steps(text)
                 steps = picked or self._last if picked or said in commands.AGAIN else commands.parse(text, self.runner.apps.find,
                                                                                   lambda words: len(self.runner.eye.scene.matches(words)))
             if not steps and self.numbers:
@@ -131,6 +139,8 @@ class Session:
                 self._last = None if back is not None else steps
                 with self._lock:
                     self._local += 1
+                if steps[0]["do"] == "roll":
+                    self.ui.status("Scrolling. Say “faster”, “slower” or “stop”.")
                 threading.Thread(target=self._run_local, args=(text, steps, started, self.runner.hands.stops),
                                  daemon=True).start()
                 return
@@ -372,7 +382,8 @@ class Session:
         if commands.said_to_us(text) not in commands.BACK:
             self._can_take_back(steps)
         ms = self.timings.add("local_command", started)
-        self.ui.reply(f"Done in {ms / 1000:.2f} s")
+        if (told := steps[-1].get("told")) != "":
+            self.ui.reply(told or f"Done in {ms / 1000:.2f} s")
 
     def stop(self, why: str, watching: bool = False):
         """watching: go on waiting for words on the screen, which is no act."""

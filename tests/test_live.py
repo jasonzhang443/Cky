@@ -187,3 +187,19 @@ def test_tells_when_words_show_up_on_the_real_screen(desk, eye):
         time.sleep(0.01)
     assert told and told[0][0] == "“Seats confirmed” is on the screen now."
     print(f"told {(told[0][1] - clicked) * 1000:.0f} ms after it showed up")
+
+
+def test_scrolling_that_goes_on_ends_at_the_end_of_the_list(desk, eye):
+    w, r = desk
+    r.hands.scrolled = eye.scrolled
+    row = eye.wait_for("Row number 3 in the list", 5, r.hands.stop)[0]
+    r.run([{"do": "move", "x": row.x, "y": row.y}])
+    step = {"do": "roll", "direction": "down", "every": 0.3}
+    r.run([step], from_user=True)
+    assert step["told"] == "That's the end of the page." and step["count"] > 5
+    assert eye.wait_for("Row number 59 in the list", 3, r.hands.stop)
+    began = threading.Timer(1.5, r.hands.halt)
+    began.start()
+    with pytest.raises(Stopped):
+        r.run([{"do": "roll", "direction": "up", "every": 0.3}], from_user=True)
+    r.hands.ready()

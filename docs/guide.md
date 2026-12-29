@@ -20,6 +20,7 @@ Open a web page and try these one at a time:
 | --- | --- |
 | "Scroll down" | The page scrolls. |
 | "Click Contact" | Cky's dot glides to the word Contact and clicks it. Use any word you can see. |
+| "Keep scrolling" | The page scrolls by itself. Say "faster", "slower" or "stop". Start gently with "scroll slowly". It ends at the end of the page, when you type, or when you ask for something else. |
 | "Go back" | The browser goes back. |
 | "Open Notepad" or "Open Notes" | The app opens. |
 | "Type hello from Cky" | It types into the front window. |

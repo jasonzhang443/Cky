@@ -102,7 +102,7 @@ class Ui:
 def s(n, tmp_path):
     ran = []
     hands = type("Hands", (), {"stop": threading.Event(), "stops": 0, "pointer": None, "halt": lambda s: None})()
-    runner = type("Runner", (), {"hands": hands, "clear_approval": lambda s: None, "by_model": 0, "begin": lambda s, k: True,
+    runner = type("Runner", (), {"roll": None, "hands": hands, "clear_approval": lambda s: None, "by_model": 0, "begin": lambda s, k: True,
                                  "run": lambda s, steps, **_: ran.append(steps)})()
     runner.eye = type("Eye", (), {"scene": n.scene})()
     runner.apps = type("Apps", (), {"find": lambda s, name: None})()

@@ -118,7 +118,7 @@ class Hands:
 
 @pytest.fixture
 def s(tmp_path):
-    runner = type("Runner", (), {"hands": Hands(), "clear_approval": lambda s: None, "by_model": 0, "begin": lambda s, n: True})()
+    runner = type("Runner", (), {"roll": None, "hands": Hands(), "clear_approval": lambda s: None, "by_model": 0, "begin": lambda s, n: True})()
     runner.apps = type("Apps", (), {"find": lambda s, n: None})()
     scene = type("Scene", (), {"matches": lambda s, w: []})()
     runner.eye = type("Eye", (), {"scene": scene})()

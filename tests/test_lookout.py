@@ -121,7 +121,7 @@ class Hands:
 
 @pytest.fixture
 def session(tmp_path):
-    runner = type("Runner", (), {"hands": Hands(), "clear_approval": lambda s: None})()
+    runner = type("Runner", (), {"roll": None, "hands": Hands(), "clear_approval": lambda s: None})()
     s = Session(runner, Ui(), None, taught=Taught(tmp_path / "taught.json"))
     s.scene = Scene()
     s.scene.update(texts=[item("Uploading")])

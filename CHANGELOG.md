@@ -2,6 +2,9 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.20.0
+- "Keep scrolling" and "Scroll slowly" let a page scroll by itself, so you can read with your hands free. "Faster" and "slower" change the pace while it goes. It ends when you say "stop", press Escape twice, type, or ask for something else, and at the end of the page. "Undo that" scrolls back.
+
 ## 0.19.0
 - "Set the volume to 30", "Full volume", "What's the volume?", "How much battery is left?" and "Lock the screen", all without Claude. "Undo that" brings the old volume back.
 - "Mute" and "Unmute" now do what they say. Before, both pressed the same key, so "Unmute" could mute.

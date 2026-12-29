@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tarfile
+import time
 from fnmatch import fnmatch
 from hashlib import sha256
 from pathlib import Path
@@ -275,7 +276,14 @@ def build_mac(work: Path, args) -> Path:
     out = args.dist / f"{NAME}-{VERSION}-Mac.dmg"
     out.unlink(missing_ok=True)
     if sys.platform == "darwin":
-        run("hdiutil", "create", "-volname", NAME, "-srcfolder", disk, "-format", "ULMO", "-ov", out)
+        for wait in (5, 15, 30, None):  # now and then it says "Resource busy" and works a moment later
+            try:
+                run("hdiutil", "create", "-volname", NAME, "-srcfolder", disk, "-format", "ULMO", "-ov", out)
+                break
+            except subprocess.CalledProcessError:
+                if wait is None:
+                    raise
+                time.sleep(wait)
     else:
         sys.path.insert(0, str(HERE))
         import dmg

@@ -103,6 +103,8 @@ _OTHER_WAY = {"up": "down", "down": "up", "left": "right", "right": "left"}
 
 def backwards(steps: list[dict]) -> list[dict] | None:
     """The steps that take these back, or None if keys alone can't be trusted to do it."""
+    if len(steps) == 1 and steps[0]["do"] == "roll":
+        steps = [{"do": "scroll", "direction": steps[0]["direction"], "amount": max(1, min(50, steps[0].get("count", 1)))}]
     if all(s["do"] == "scroll" for s in steps):
         return [{**s, "direction": _OTHER_WAY[s["direction"]]} for s in reversed(steps)]
     if all(s["do"] == "arrange" and s.get("was") for s in steps):

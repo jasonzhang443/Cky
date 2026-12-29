@@ -27,7 +27,7 @@ SHOW = {"what have you learned", "what did you learn", "what did i teach you", "
         "show my phrases", "list my phrases", "what are my phrases"}
 SECRET = re.compile(r"\b(?:password|passcode|pin code|pin is|card number|security code|cvv|social security|secret key|api key)\b|(?:\d[ -]?){12,}", re.I)
 HELP = {"help", "what can i say", "what can you do", "what do you do", "how do i use you", "how does this work"}
-HELP_TEXT = ("Try: “open Chrome”, “scroll down”, “click Save”, “type hello”, or a whole task, such as “write a thank-you note in "
+HELP_TEXT = ("Try: “open Chrome”, “scroll down”, “keep scrolling”, “click Save”, “type hello”, or a whole task, such as “write a thank-you note in "
              "Notes”. “Show numbers” lets you click anything by its number. Teach me: “when I say good morning, open Slack and Chrome”. Change me: “make yourself bigger”. "
              "“Tell me when it says Done” watches the screen for you. “Start dictating” types what you say, and “speak your answers” makes me talk. “Read this to me” reads the page. "
              "I also do timers, lists and sums: “set a timer for 10 minutes”, “add milk to my shopping list”, “what's 15% of 240?”. “Put this window on the left half” arranges windows. “Copy the email address” takes it from the screen. “Undo that” takes back what I did last. "

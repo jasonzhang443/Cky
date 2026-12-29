@@ -3,7 +3,7 @@ import re
 import threading
 import time
 
-from . import arrange, computer
+from . import arrange, computer, rolling
 from .eye import BAR, Eye
 from .hands import Hands, Stopped
 
@@ -44,6 +44,7 @@ class Runner:
                  on_step=lambda step: None):
         self.eye, self.hands, self.apps = eye, hands, apps
         self.before_click, self.on_step = before_click, on_step
+        self.roll = None  # scrolling that goes on by itself
         self.by_model = 0  # how many times the model has acted
         self._approved_until = 0.0
         self._lock = threading.Lock()
@@ -139,6 +140,12 @@ class Runner:
             self.apps.switch(step["target"])
         elif do == "arrange":
             step["was"] = arrange.carry_out(step, hands, self.apps)
+        elif do == "roll":
+            self.roll = rolling.Roll(step, hands)
+            try:
+                self.roll.run()
+            finally:
+                self.roll = None
         elif do in ("volume", "mute", "lock"):
             computer.carry_out(step, hands)
         elif do == "wait_for":
