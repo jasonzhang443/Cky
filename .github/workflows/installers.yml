@@ -11,6 +11,11 @@ on:
         description: Keep the installers and put them in a draft release (only after agreeing to Anthropic's Commercial Terms)
         type: boolean
         default: false
+      mac:
+        description: The Mac to test on (when GitHub has none free of one kind, try the other)
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
 
 permissions:
   contents: read
@@ -20,7 +25,7 @@ env:
 
 jobs:
   mac:
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
