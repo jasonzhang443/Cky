@@ -12,6 +12,7 @@ from . import brain as brains
 from .addon import AddonBrain
 from .apps import Apps, keep_consoles_hidden
 from .config import Settings, Timings, data_dir, key_names
+from .copying import Copying
 from .dictation import HOW
 from .eye import make_eye
 from .focus import Focus
@@ -30,7 +31,7 @@ from .settings_window import SettingsWindow
 from .speaker import Speaker
 from .taught import Taught
 from .timers import Timers
-from .ui import Bar, Bridge, Cursor, Overlay, pixels
+from .ui import Bar, Bridge, Clipboard, Cursor, Overlay, pixels
 from .voice import Voice
 
 
@@ -75,6 +76,7 @@ def main() -> int:
     session, cursor = Session(runner, Screenside, timings, looks, taught), None
     session.numbers = Numbers(eye.scene, ui.draw.emit)
     session.quick, session.lists = Quick(), Lists(data_dir() / "lists.json")
+    session.copying = Copying(eye.scene, Clipboard(app.clipboard()).put)
     session.lookout = Lookout(eye.scene, session.spotted)
     ui.beep.connect(app.beep)
     ui.appear.connect(lambda: bar.isVisible() or bar.show())

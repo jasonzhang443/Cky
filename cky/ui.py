@@ -261,6 +261,27 @@ class Glyph(QAbstractButton):
                     p.drawPolyline([QPointF(side * 2.5, -4), QPointF(side * 6.5, 0), QPointF(side * 2.5, 4)])
 
 
+class Clipboard(QObject):
+    """Puts text on the clipboard from any thread, and remembers what it replaced, for "undo that"."""
+    _put = Signal(str)
+
+    def __init__(self, clipboard):
+        super().__init__()
+        self._clipboard, self.before = clipboard, ""
+        self._put.connect(self._set)
+
+    def _set(self, text: str):
+        self.before = self._clipboard.text()
+        self._clipboard.setText(text)
+
+    def put(self, text: str | None) -> bool:
+        """With None, the text from before comes back. False if there was none."""
+        text = self.before if text is None else text
+        if text:
+            self._put.emit(text)
+        return bool(text)
+
+
 class Bridge(QObject):
     """Carries calls from worker threads to the interface thread."""
     status = Signal(str)

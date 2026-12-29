@@ -31,6 +31,7 @@ class Session:
         self.reading = None              # reads the screen out loud (reading.py)
         self.quick = None                # sums, units and dates (quick.py)
         self.lists = None                # shopping and other lists (lists.py)
+        self.copying = None              # copies what can be seen (copying.py)
         self.timers = None               # timers and reminders (timers.py)
         self.lookout = None              # waits for words on the screen (lookout.py)
         self.shut = False                # true while nothing may be asked at all (guard.py)
@@ -101,6 +102,8 @@ class Session:
         back = self._take_back() if said in commands.BACK and not self.working else None
         if back == "taught":
             return self.ui.reply(self.taught.undo())
+        if back == "copied":
+            return self.ui.reply(self.copying.undo())
         if back == "lists":
             return self.ui.reply(self.lists.undo())
         with self._lock:
@@ -258,6 +261,13 @@ class Session:
         if self.lookout and (done := self.lookout.said(text)):
             self.ui.said(text)
             self.ui.reply(done)
+            return True
+        if self.copying and not self.working and (done := self.copying.said(text)):
+            self.ui.said(text)
+            self.ui.reply(done)
+            if self.copying.changed():
+                self._did_locally = [*self._did_locally[-9:], f"“{text}”: copied that from the screen to the clipboard"]
+                self._can_take_back("copied")
             return True
         if self.lists and (done := self._list_said(text)):
             self.ui.said(text)

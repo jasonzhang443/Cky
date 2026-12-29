@@ -459,6 +459,7 @@ class Eye:
         self.saw_tags = False       # the system did not leave them out of the picture
         self.others = None          # takes a picture without our own windows, where the system doesn't leave them out by itself
         self.left_out = self.left_in = 0  # pictures taken without our own windows, and with them, while one was showing
+        self.tags_left_out, self._without = 0, False  # how often a number was seen in a picture that should not have one
         self.drawn = lambda: False  # whether something of ours is on the screen that ignore() does not name
         self._drawn_at, self._trust, self._tries, self._try_at, self.trust_note = 0.0, None, 0, 0.0, ""
         self.picture = None          # gives what to watch instead of the real screen, for an area
@@ -565,6 +566,7 @@ class Eye:
     TRIES, TRY_S = 20, 1.0  # how often to compare before giving up, since something may move meanwhile, and how soon again
 
     def _shot(self, grabber, area: dict) -> np.ndarray:
+        self._without = False
         if self.picture:
             return self.picture(area)
         now = time.perf_counter()
@@ -584,6 +586,7 @@ class Eye:
                 try:
                     if (shot := self.others(area)) is not None:
                         self.left_out += 1
+                        self._without = True
                         return shot
                 except Exception as e:  # the system's errors have no common type
                     self._trust, self.trust_note = False, f"not used, because of {e!r}"
@@ -646,6 +649,7 @@ class Eye:
                 spot[:] = clean
                 seen.append((box, spot, (left, top, right, bottom)))
         self.saw_tags |= bool(seen)
+        self.tags_left_out += bool(seen) and self._without
         for box, spot, (left, top, right, bottom) in seen:
             # The page may have changed since. Then the old piece is wrong, and the color around the tag is a better guess.
             edge = np.concatenate([shot[max(0, top - 1), left:right], shot[min(tall - 1, bottom), left:right],

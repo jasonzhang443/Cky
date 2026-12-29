@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.18.0
+- Copy what you see, by voice: "Copy the email address", "Copy the phone number", "Copy the link", "Copy the code", "Copy the line that says Total", "Copy the text on this page". It works on anything Cky can read, also where nothing can be selected, such as in a picture, a paused video or a dialog. If there are several, Cky lists them, and "the second one" picks one.
+- This happens on your computer. Claude is told that something was copied, not what. "Undo that" brings back the text your clipboard had before.
+
 ## 0.17.0
 - Windows go where you say, without Claude: "Put this window on the left half", "Put Chrome on the left and Notes on the right", "Move this window to the top right corner", "Center this window", "Fill the screen with Slack". Halves, thirds and corners. An app that isn't open yet is opened. "Undo that" puts the window back where it was.
 - Claude can place windows the same way, as part of a longer task.

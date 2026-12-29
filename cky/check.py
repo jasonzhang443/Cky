@@ -201,6 +201,7 @@ def steady_numbers(eye, runner, window) -> tuple[bool, str]:
         from AppKit import NSApp
         NSApp.setActivationPolicy_(1)  # no icon in the Dock, and the practice window stays in front
     overlay, bridge = ui.Overlay(), ui.Bridge()
+    eye.saw_tags = False
     overlay.area = lambda: eye.area
 
     def draw(shapes):
@@ -439,7 +440,8 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             note(steady, "numbers stay in place", how)
             if eye.trust_note:
                 lines.append(f"      a picture without {NAME}'s own windows: {eye.trust_note}; "
-                             f"while one was showing, {eye.left_out} pictures without it and {eye.left_in} with it")
+                             f"while one was showing, {eye.left_out} pictures without it and {eye.left_in} with it; "
+                             f"a number was seen in {eye.tags_left_out} of the pictures without")
                 print(lines[-1], flush=True)
         if fence:
             step = "a window"
