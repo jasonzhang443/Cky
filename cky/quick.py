@@ -1,4 +1,4 @@
-"""Answers that need no Claude: sums, units, the time and dates. "What's 15% of 240?", "10 miles in kilometers", "how many days until
+"""Answers that need no Claude: sums, units, the time here and elsewhere, and dates. "What's 15% of 240?", "10 miles in kilometers", "how many days until
 Friday?". After a sum, "times 3" goes on with the result, and "type the answer" writes it where the person is writing."""
 import math
 import re
@@ -6,6 +6,7 @@ import time
 from datetime import date, datetime, timedelta
 from fractions import Fraction
 
+from . import clocks
 from .commands import CALLED, FILLER
 from .numbers import number
 
@@ -213,7 +214,7 @@ class Quick:
         low = re.sub(r"^(?:tell me|do you know|show me) (?=what|how)", "", low)
         if len(low) > 120:
             return None
-        return self._dates(low) or self._units(low) or self._sums(low)
+        return self._dates(low) or clocks.said(figures(low), self.now()) or self._units(low) or self._sums(low)
 
     def steps(self, text: str) -> list[dict] | None:
         """Typing the last result, if that was asked."""

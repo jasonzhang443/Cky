@@ -5,6 +5,7 @@ to act, or has the keyboard, it stops and says so. Please leave the mouse alone 
 Claude gets only the practice window, as that window draws itself, and never the screen.
 """
 import base64
+import contextlib
 import json
 import os
 import platform
@@ -302,6 +303,72 @@ def arranged(runner, hands, fence, window) -> tuple[bool, str, str]:
         f"{took:.0f} ms, from {before} to {there}, wanted {half}, back to {back}")
 
 
+def corrected(runner, hands, window, before: str) -> str:
+    """Dictates into the field that has the keyboard, and corrects it by voice, as a person would."""
+    from types import SimpleNamespace
+
+    from .dictation import Dictation
+    quiet = SimpleNamespace(said=lambda text: None, status=lambda text: None, failed=lambda text: None)
+    d = Dictation(SimpleNamespace(runner=runner, ui=quiet, acting=contextlib.nullcontext, dictated=lambda text: None))
+    try:
+        for said, there in (("See you on Monday", "See you on Monday"), ("at noon.", "See you on Monday at noon."),
+                            ("Change Monday to Tuesday", "See you on Tuesday at noon."), ("Delete the last two words", "See you on Tuesday"),
+                            ("Scratch that", "")):
+            began = time.perf_counter()
+            d._phrase(said, hands.stops)
+            window.expect("text", before + there, timeout=4)
+            if said.startswith("Change"):
+                took = (time.perf_counter() - began) * 1000
+    finally:
+        d.close()
+    return f"{took:.0f} ms to change a word"
+
+
+def closed(name: str) -> str:
+    """Opens an app that comes with the computer, hides it and closes it. Only for test machines, as it opens a window."""
+    from PySide6.QtWidgets import QApplication
+
+    from .apps import Apps, windows_of
+    app, told = QApplication.instance() or QApplication([]), []
+
+    def work():
+        try:
+            apps = Apps()
+
+            def runs():
+                if sys.platform == "darwin":
+                    return apps._running(name) is not None
+                from .windows_apps import open_windows
+                return bool(windows_of(open_windows(), name))
+
+            def until(is_so, seconds=15):
+                end = time.monotonic() + seconds
+                while not is_so() and time.monotonic() < end:
+                    time.sleep(0.1)
+                return is_so()
+            if not until(lambda: apps.find(name)) or runs():
+                return told.append(f"not tried, {name} is missing or was open already")
+            apps.open(name)
+            if not until(runs):
+                return told.append(f"{name} never opened")
+            time.sleep(2)
+            told.append(apps.hide(name))
+            if sys.platform == "darwin":
+                told.append("hidden: " + ("yes" if until(lambda: apps._running(name).isHidden(), 3) else "no"))
+            began = time.perf_counter()
+            told.append(apps.close(name))
+            told.append(f"{(time.perf_counter() - began) * 1000:.0f} ms")
+        except Exception as e:
+            told.append(f"{type(e).__name__}: {e}")
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    end = time.monotonic() + 45
+    while worker.is_alive() and time.monotonic() < end:  # as in the app itself, where the window's own loop runs meanwhile
+        app.processEvents()
+        time.sleep(0.02)
+    return "; ".join(told + ["it took too long"] * worker.is_alive())
+
+
 class Quiet:
     """Stands in for the interface and records when the model finishes."""
 
@@ -404,6 +471,8 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
         r.run([{"do": "type", "text": "Ada LÖVE 42"}])
         window.expect("text", "Ada LÖVE 42")
         note(True, "typing with accents")
+        step = "dictation"
+        note(True, "dictation, corrected by voice", corrected(r, hands, window, "Ada LÖVE 42"))
         step = "a button"
         r.run([{"do": "click", "target": "Continue"}, {"do": "click", "target": "Confirm seats"},
                {"do": "wait_for", "target": "Seats confirmed", "seconds": 5}])
@@ -512,6 +581,10 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
         if os.environ.get("CI"):  # says what happened, and fails nothing: such a machine may have no sound
             lines.append(f"      the computer's own voice: {spoken()}")
             print(lines[-1], flush=True)
+            if sys.platform in ("win32", "darwin") and threading.current_thread() is threading.main_thread():
+                name = "TextEdit" if sys.platform == "darwin" else "Notepad"
+                lines.append(f"      hiding and closing {name}: {closed(name)}")
+                print(lines[-1], flush=True)
         if with_model:
             from . import account
             from . import brain as brains

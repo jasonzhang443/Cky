@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.23.0
+- The time elsewhere, at once and without Claude: "What time is it in Tokyo?", "What's 3 PM London time here?", "What time is it in Sydney when it's 5 PM here?" and "Time difference between Paris and New York". It uses the computer's own time zones, so summer time is right and nothing is looked up online.
+- The self-test now also dictates a sentence into its practice window and corrects it by voice. On test machines, it also opens, hides and closes a text editor.
+
 ## 0.22.0
 - While dictating, correct what you said by voice: "change Monday to Tuesday", "capitalize friday", "put nice in quotes", "delete the last two words". Cky goes back only as far as needed and types the rest again. If the words weren't dictated a moment ago, or you clicked or typed since, the sentence is typed like any other.
 

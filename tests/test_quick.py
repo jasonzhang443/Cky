@@ -60,7 +60,7 @@ def test_answers(q, words, answer):
 
 @pytest.mark.parametrize("words", [
     "open the second tab", "what is 24/7", "10-12", "what is 911", "what's on my screen", "what is 5", "scroll down 3 times", "10 pounds in dollars",
-    "what time is it in Tokyo", "what is the best of 3", "click 12", "type 5 plus 5", "how many emails are in my inbox", "what day is the meeting",
+    "what time is it in the email", "what is the best of 3", "click 12", "type 5 plus 5", "how many emails are in my inbox", "what day is the meeting",
     "what is 10% off the price in the cart", "reply to 3 of them", "plus 5", "when is Easter", "how many miles in 3 kilograms", "what's 2 to the power of 9999",
     "set the volume to 50%", "50%", "turn it down and 5", "go to page 3 of 10", "how long is this video", "add 20 to the total in the sheet", "3 of 5", "24 / 7 support", "1/2", "2027-03-04", "555-1234"])
 def test_the_rest_is_left_to_claude(q, words):
