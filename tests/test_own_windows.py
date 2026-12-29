@@ -74,3 +74,14 @@ def test_our_bar_does_not_count_as_a_difference(eye):
     eye.screen.ours, eye.drawn = True, lambda: False
     eye._shot(eye.screen, AREA)
     assert eye._trust
+
+
+def test_what_comes_up_while_the_picture_is_taken_is_left_out_too(eye):
+    eye._shot(eye.screen, AREA)
+    take = eye.screen.grab
+
+    def grab(area):
+        eye.screen.ours = True  # a number tag or the pointer, at the worst moment
+        return take(area)
+    eye.screen.grab = grab
+    assert (eye._shot(eye.screen, AREA) == eye.screen.page).all() and eye.left_out == 1 and not eye.left_in

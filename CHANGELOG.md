@@ -2,6 +2,12 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.17.0
+- Windows go where you say, without Claude: "Put this window on the left half", "Put Chrome on the left and Notes on the right", "Move this window to the top right corner", "Center this window", "Fill the screen with Slack". Halves, thirds and corners. An app that isn't open yet is opened. "Undo that" puts the window back where it was.
+- Claude can place windows the same way, as part of a longer task.
+- Macs: Cky's own number tags and pointer could still be in a single picture at the moment they came up. Now that picture is taken again without them.
+- The self-test moves its practice window to the left half and back, and says how often each text reader was used.
+
 ## 0.16.0
 - "Click Edit" when several things are called Edit: a number appears on just those, and you say the one you mean. "Right-click" and "double-click" are remembered for the number. "Click the second Edit" and "Click the last Edit" click that one straight away. Before, all of these went to Claude, which takes some seconds.
 - "What can you do?" also mentions reading aloud, timers, lists and sums.

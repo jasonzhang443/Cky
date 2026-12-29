@@ -251,6 +251,24 @@ def steady_numbers(eye, runner, window) -> tuple[bool, str]:
         eye.tags, eye.drawn = lambda: ([], (0, 0, 0)), lambda: False
 
 
+def arranged(runner, hands, fence, window) -> tuple[bool, str, str]:
+    """Puts the practice window in the left half of the screen, and back where it was."""
+    from . import arrange, commands
+    fence.look("keys")
+    move = arrange.mover()
+    handle = move.find(None, None, hands.pointer.app() if hands.pointer else None)
+    before, half = move.place(handle), arrange.where("left half", move.room(handle), move.place(handle))
+    steps, began = commands.parse("Put this window on the left half", lambda name: None), time.perf_counter()
+    runner.run(steps, from_user=True)
+    took, there = (time.perf_counter() - began) * 1000, move.place(handle)
+    runner.run(commands.backwards(steps), from_user=True)
+    back = move.place(handle)
+    # A small screen can be too narrow for half of it to hold the window.
+    fits = all(abs(a - b) < 4 for a, b in zip(there[:2], half[:2])) and there[2] >= half[2] - 4 and there[3] >= half[3] - 4
+    return fits and max(abs(a - b) for a, b in zip(before, back)) < 4, "a window in the left half and back", (
+        f"{took:.0f} ms, from {before} to {there}, wanted {half}, back to {back}")
+
+
 class Quiet:
     """Stands in for the interface and records when the model finishes."""
 
@@ -410,7 +428,7 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
         lines.append(f"      ms for each step, median and worst: {spent}")
         print(lines[-1], flush=True)
         if sys.platform == "darwin":
-            lines.append(f"      text was read by the reader of macOS {len(reads) - stood_in} times, by the slower stand-in {stood_in} times")
+            lines.append(f"      the reader of macOS was ready {len(reads) - stood_in} of {len(reads)} times")
             print(lines[-1], flush=True)
             lines.append(f"      a few lines at a time: {getattr(eye._reader, 'few', 'not timed')}")
             print(lines[-1], flush=True)
@@ -420,8 +438,12 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             steady, how = steady_numbers(eye, r, window)
             note(steady, "numbers stay in place", how)
             if eye.trust_note:
-                lines.append(f"      a picture without {NAME}'s own windows: {eye.trust_note}")
+                lines.append(f"      a picture without {NAME}'s own windows: {eye.trust_note}; "
+                             f"while one was showing, {eye.left_out} pictures without it and {eye.left_in} with it")
                 print(lines[-1], flush=True)
+        if fence:
+            step = "a window"
+            note(*arranged(r, hands, fence, window))
         from .ear import Microphone, microphones
         waits, trouble, heard, plugged_in = [], [], False, microphones()
         for _ in range(10 if plugged_in else 0):  # the sound itself is thrown away

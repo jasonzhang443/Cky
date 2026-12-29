@@ -254,6 +254,7 @@ class Quicker:
 
     def __init__(self):
         self.took = {"system": deque(maxlen=5), "ours": deque(maxlen=5)}
+        self.times = {"system": 0, "ours": 0}
         self._ask_again, self._warm = 0.0, False
 
     def _usual(self, which: str) -> float | None:
@@ -271,13 +272,14 @@ class Quicker:
         return True
 
     def add(self, which: str, seconds: float):
+        self.times[which] += 1
         if which == "ours" and not self._warm:
             self._warm = True  # the first time takes longer, and says nothing about the next ones
             return
         self.took[which].append(seconds)
 
     def __str__(self):
-        said = [f"{which} {self._usual(which) * 1000:.0f} ms" for which in self.took if self.took[which]]
+        said = [f"{which} {self._usual(which) * 1000:.0f} ms ({self.times[which]} times)" for which in self.took if self.took[which]]
         return ", ".join(said) or "not timed yet"
 
 
@@ -456,6 +458,7 @@ class Eye:
         self._under = {}             # what was there before each tag
         self.saw_tags = False       # the system did not leave them out of the picture
         self.others = None          # takes a picture without our own windows, where the system doesn't leave them out by itself
+        self.left_out = self.left_in = 0  # pictures taken without our own windows, and with them, while one was showing
         self.drawn = lambda: False  # whether something of ours is on the screen that ignore() does not name
         self._drawn_at, self._trust, self._tries, self._try_at, self.trust_note = 0.0, None, 0, 0.0, ""
         self.picture = None          # gives what to watch instead of the real screen, for an area
@@ -568,6 +571,11 @@ class Eye:
         if self.others and self._trust is not False:
             if self.drawn():
                 self._drawn_at = now
+            if self._trust and now - self._drawn_at > 0.5:
+                shot = np.array(grabber.grab(area))
+                if not self.drawn():
+                    return shot
+                self._drawn_at = now  # it came up while the picture was taken, so take another without it
             if now - self._drawn_at > 0.5:
                 if self._trust is None and now >= self._try_at:
                     self._try_at = now + self.TRY_S
@@ -575,9 +583,11 @@ class Eye:
             elif self._trust:
                 try:
                     if (shot := self.others(area)) is not None:
+                        self.left_out += 1
                         return shot
                 except Exception as e:  # the system's errors have no common type
                     self._trust, self.trust_note = False, f"not used, because of {e!r}"
+            self.left_in += now - self._drawn_at <= 0.5
         return np.array(grabber.grab(area))
 
     def _compare(self, grabber, area: dict) -> np.ndarray:

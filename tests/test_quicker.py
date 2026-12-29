@@ -18,7 +18,7 @@ def test_a_slow_one_is_only_asked_now_and_then():
     used = [use(q, t, 0.33, 0.012) for t in range(1, 301)]
     assert used[:3] == ["system"] * 3 and used[3:40] == ["ours"] * 37
     assert 3 <= used[40:].count("system") <= 5
-    assert str(q) == "system 330 ms, ours 12 ms"
+    assert str(q) == "system 330 ms (7 times), ours 12 ms (293 times)"
 
 
 def test_it_comes_back_once_it_is_quick():

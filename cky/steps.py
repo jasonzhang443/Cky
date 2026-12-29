@@ -1,6 +1,8 @@
 """The short step language the model writes. Fewer words to write means a sooner first action."""
 import re
 
+from .arrange import PLACES
+
 HELP = """One step per entry, run in order:
 click T | double T | right T | middle T, optionally ending "holding ctrl"
 move T
@@ -11,6 +13,7 @@ type any text, exactly as it should appear, line breaks included
 key ctrl+s, optionally ending "x3" to repeat
 open an app name, or an https address
 switch an app name or window title, to go to a window that is already open
+arrange left half, or "arrange right half: Notes" for an app, to place a window; also top, bottom half, left, middle, right third, top left corner (and so on), middle, full
 wait_for some words, optionally ending "within 20" seconds
 wait 1.5
 T is an item number such as 12, words on screen such as Save, or a point such as @640,380"""
@@ -53,6 +56,12 @@ def parse_step(line: str) -> dict:
         return {"do": "key", "keys": m[1], "times": int(m[2] or 1)}
     if verb in ("open", "switch") and rest:
         return {"do": verb, "target": rest}
+    if verb == "arrange":
+        place, _, app = rest.partition(":")
+        place = place.strip().lower().removeprefix("the ")
+        if place not in PLACES:
+            raise ValueError(f"no place is called {place!r}")
+        return {"do": "arrange", "place": place} | ({"target": app.strip()} if app.strip() else {})
     if verb == "wait_for" and (m := re.fullmatch(r"(.+?)(?: within (\d+))?", rest)):
         return {"do": "wait_for", "seconds": int(m[2] or 10)} | _place(m[1])
     if verb == "wait" and re.fullmatch(r"\d+(\.\d+)?", rest):

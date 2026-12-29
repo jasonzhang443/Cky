@@ -7,6 +7,8 @@ import re
 import sys
 from urllib.parse import quote_plus
 
+from . import arrange
+
 # The app's name, Cky, and what speech recognition writes for it. Real words count only after "hey" or before a pause.
 CALLED = re.compile(r"^(?:(?:hey|ok|okay)[\s,]+(?:cky|c\.? ?k\.? ?y|sky|kai|kye|ski)|cky|c\.? ?k\.? ?y|sky(?=[,.!]))\b[\s,.!]*", re.I)
 # Our own settings, not the computer's, so they have to be called ours. The group is there when they should close.
@@ -103,6 +105,8 @@ def backwards(steps: list[dict]) -> list[dict] | None:
     """The steps that take these back, or None if keys alone can't be trusted to do it."""
     if all(s["do"] == "scroll" for s in steps):
         return [{**s, "direction": _OTHER_WAY[s["direction"]]} for s in reversed(steps)]
+    if all(s["do"] == "arrange" and s.get("was") for s in steps):
+        return [{"do": "arrange", "place": s["place"], "back": s["was"]} for s in reversed(steps)]
     edit = lambda s: s["do"] == "type" or s["do"] == "key" and s["keys"].replace("cmd+", "ctrl+").replace("alt+", "ctrl+") in _EDITS
     if all(map(edit, steps)):  # one undo for each, since most apps take back typing in one go
         return [{"do": "key", "keys": SHORTCUTS["undo"], "times": len(steps)}]
@@ -211,16 +215,20 @@ def _one(text: str, find_app, on_screen) -> list[dict] | None:
 
 def parse(text: str, find_app, on_screen=lambda words: 0) -> list[dict] | None:
     text = FILLER.sub("", CALLED.sub("", text.strip()))
+    if places := arrange.said(plain(text), find_app):
+        return places
     parts = re.split(r",?\s+(?:and then|then|and)\s+|[.;]\s+(?=\w)", text.strip())
     if len(parts) > 1:
         steps = []
         for part in parts:
-            got = _one(part, find_app, on_screen)
+            got = _one(part, find_app, on_screen) or arrange.said(plain(part), find_app)
             if got is None:
                 # "type salt and pepper" is one command; a mixed sentence is for the model.
                 verb = re.match(r"type\b", text, re.I)
                 others = any(_one(p, find_app, on_screen) for p in parts[1:])
                 return _one(text, find_app, on_screen) if verb and not others and not re.search(r"\bthen\b|[.;]\s", text) else None
+            if steps and steps[-1]["do"] in ("open", "switch") and got[0]["do"] == "arrange" and not got[0].get("target"):
+                got[0]["target"] = steps.pop()["target"]  # "open Notes and put it on the left half"
             if steps and steps[-1]["do"] in ("open", "switch"):
                 steps.append({"do": "settle"})
             steps += got
