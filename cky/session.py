@@ -117,6 +117,11 @@ class Session:
                 picked = picked or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None)
                 steps = picked or self._last if picked or said in commands.AGAIN else commands.parse(text, self.runner.apps.find,
                                                                                   lambda words: len(self.runner.eye.scene.matches(words)))
+            if not steps and self.numbers:
+                steps = self.numbers.choose(text)
+                if isinstance(steps, str):  # it has put numbers on what could be meant
+                    self._last = None
+                    return self.ui.reply(steps)
             if steps:
                 if self.numbers:
                     self.numbers.hide()

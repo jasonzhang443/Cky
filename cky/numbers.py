@@ -8,7 +8,7 @@ import threading
 import time
 
 from .commands import CALLED, FILLER, plain
-from .eye import Item
+from .eye import Item, norm
 
 SHOW = re.compile(r"(?:(?:show|give|put|draw)(?: me)?(?: the)?|turn on)(?: click)? (?:numbers|labels)(?P<all> on everything)?"
                   r"|(?:number|label) (?:the (?:buttons|screen)|(?P<every>everything))")
@@ -18,8 +18,13 @@ SMALL = {w: n for n, words in enumerate(("one won", "two to too", "three", "four
          for w in words.split()}
 TENS = {w: n * 10 for n, w in enumerate(("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"), 2)}
 PICK = re.compile(r"(?:(?P<how>double[- ]?click|right[- ]?click|click|tap|press|select|open|choose|pick)(?: on)? )?(?:number |the )?(?P<n>[\w -]+?)(?P<twice> twice)?")
+ORDER = {w: n for n, words in enumerate(("first 1st", "second 2nd", "third 3rd", "fourth 4th", "fifth 5th", "sixth 6th", "seventh 7th", "eighth 8th",
+                                           "ninth 9th", "tenth 10th"), 1) for w in words.split()} | {"last": -1, "bottom": -1, "top": 1}
+CLICK = re.compile(r"(?P<how>double[- ]?click|right[- ]?click|click|tap|press|select)(?: on)?(?: the)? (?P<w>.+?)(?P<kind> (?:button|link|tab|icon|menu))?(?P<twice> twice)?")
+NTH = re.compile(rf"(?P<nth>{'|'.join(ORDER)}) (?P<w>.+)")
 PLAIN = {"text", "document", "window", "pane"}  # what is only there to be read
 MOST = 250
+FEW = 30  # more things of one name than this are not worth a choice
 
 
 def number(words: str) -> int | None:
@@ -40,10 +45,13 @@ class Numbers:
         self.scene, self._draw = scene, draw
         self.shown: dict[int, int] = {}   # number -> the item's own number
         self._all, self._until = False, 0.0
+        self._called, self._how = "", ""  # numbers only on what has this name, and the kind of click that was asked for
         self._highest, self._shapes = 0, []
         self._lock, self._thread = threading.Lock(), None
 
     def _wanted(self) -> list[Item]:
+        if self._called:
+            return self._named(self._called)
         items = [i for i in self.scene.items if self._all or i.kind not in PLAIN]
         out, taken = [], set()
         for i in sorted(items, key=lambda i: (i.kind == "text", i.y // 12, i.x)):
@@ -52,6 +60,53 @@ class Numbers:
                 taken.add(spot)
                 out.append(i)
         return sorted(out[:MOST], key=lambda i: (i.y // 12, i.x))
+
+    def _named(self, words: str) -> list[Item]:
+        """What has this name, from the top left on. Words that only occur in some text are not a name."""
+        found = [i for i in self.scene.matches(words) if i.kind not in PLAIN or norm(i.text) == norm(words)]
+        out = []
+        for i in sorted(found, key=lambda i: i.kind in PLAIN):
+            if not any(abs(i.x - o.x) <= max(i.w, o.w) / 2 and abs(i.y - o.y) <= max(i.h, o.h) / 2 for o in out):
+                out.append(i)  # a button and the words on it are one thing
+        return sorted(out, key=lambda i: (i.y // 12, i.x))
+
+    def choose(self, text: str) -> list[dict] | str | None:
+        """For "click Edit" where several things are called that: numbers on just those. "Click the second Edit" needs none."""
+        m = CLICK.fullmatch(plain(FILLER.sub("", CALLED.sub("", text.strip()))))
+        if not m:
+            return None
+        words, nth = m["w"], None
+        found = self._named(words)
+        if not found and (n := NTH.fullmatch(words)):
+            words, nth = n["w"], ORDER[n["nth"]]
+            found = self._named(words)
+            if nth > len(found):
+                return None
+        if not found or len(found) > FEW:
+            return None
+        how = m["how"] + (m["twice"] or "")
+        if nth or len(found) == 1:
+            return [self._click(found[nth - 1 if nth and nth > 0 else -1 if nth else 0].id, how)]
+        with self._lock:
+            self._called, self._how, self._all, self.shown = words, how, False, {}
+            self._begin(found)
+        return f"{len(found)} things here are called “{words}”. Say the number of the one you mean."
+
+    @staticmethod
+    def _click(item: int, how: str) -> dict:
+        step = {"do": "click", "target": item}
+        if how.startswith("double") or how.endswith("twice"):
+            step["count"] = 2
+        if how.startswith("right"):
+            step["button"] = "right"
+        return step
+
+    def _begin(self, items):
+        self._until = time.monotonic() + self.LAST_S
+        self._place(items)
+        if not self._thread:
+            self._thread = threading.Thread(target=self._follow, daemon=True)
+            self._thread.start()
 
     def said(self, text: str) -> str | None:
         """Shows or hides them. Also says so when there is no such number. None if this was about something else."""
@@ -66,6 +121,7 @@ class Numbers:
 
     def show(self, everything: bool = False) -> str:
         with self._lock:
+            self._called = self._how = ""
             self._all, self.shown = everything, {}
             items = self._wanted()
             if not items and not everything:  # an app that doesn't tell what its buttons are
@@ -73,11 +129,7 @@ class Numbers:
                 items = self._wanted()
             if not items:
                 return "I can't find anything to number on the screen."
-            self._until = time.monotonic() + self.LAST_S
-            self._place(items)
-            if not self._thread:
-                self._thread = threading.Thread(target=self._follow, daemon=True)
-                self._thread.start()
+            self._begin(items)
         return "Say a number to click it, such as “5” or “right-click 5”. “Hide numbers” takes them away."
 
     def _place(self, items):
@@ -136,12 +188,8 @@ class Numbers:
             item = picked and self.shown.get(picked[0])
         if not item:
             return None
-        step = {"do": "click", "target": item}
-        if picked[1].startswith("double") or picked[2]:
-            step["count"] = 2
-        if picked[1].startswith("right"):
-            step["button"] = "right"
-        return [step]
+        how = picked[1] if picked[1].startswith(("double", "right")) else self._how or picked[1]
+        return [self._click(item, how + (" twice" if picked[2] else ""))]
 
     def for_claude(self, text: str) -> str:
         """What the numbers in a longer request stand for. Claude knows the items by other numbers."""

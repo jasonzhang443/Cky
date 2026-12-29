@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.16.0
+- "Click Edit" when several things are called Edit: a number appears on just those, and you say the one you mean. "Right-click" and "double-click" are remembered for the number. "Click the second Edit" and "Click the last Edit" click that one straight away. Before, all of these went to Claude, which takes some seconds.
+- "What can you do?" also mentions reading aloud, timers, lists and sums.
+
 ## 0.15.0
 - Lists by voice, without Claude: "Add milk and eggs to my shopping list", "What's on my shopping list?", "Take milk off it", "Type my shopping list". To-do, packing, gift and other lists work the same way, and "Make a list called camping" starts your own. "Undo that" takes back the last change. The lists are kept in a file on this computer.
 - Mac: where the text reader of macOS takes longer than a tenth of a second for a few lines, as on a virtual Mac, Cky's own reader takes over for small changes, if it is at least twice as quick there. With a stand-in for such a slow reader, a changed line took about 25 ms to read, down from 331. Whole windows still go to the reader of macOS. Not yet tested on a Mac.
