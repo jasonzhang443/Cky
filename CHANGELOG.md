@@ -2,6 +2,11 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.30.0
+- More for the text you have selected, without Claude: "Add up these numbers", "What's the average of these?", "Calculate this" and "Read the selection to me". After a sum, "Type the answer" writes the result.
+- "Paste without formatting" pastes only the words of what you copied.
+- Changing selected text says "Done" at least 0.4 seconds sooner. Your own clipboard comes back in the background, unless you have copied something new by then.
+
 ## 0.29.0
 - Select some text anywhere and say what to do with it, without Claude: "Make this uppercase", "Capitalize this", "Put this in quotes", "Turn this into a bullet list", "Sort these lines", "Remove the line breaks". "Undo that" takes it back.
 - "Count the words" counts the words and characters in it, and "Google this" searches for it. Before, "Google this" searched for the word "this".

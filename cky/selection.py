@@ -1,14 +1,17 @@
 """Works on the text that is selected, without Claude: "Make this uppercase", "Count the words in this", "Google this",
-"Make this a bullet list".
+"Make this a bullet list", "Add up these numbers", "Read the selection to me". And "Paste without formatting".
 
 It copies the selection as the person would, and puts what was on the clipboard back afterwards.
 """
 import re
 import sys
+import threading
 import time
+from fractions import Fraction
 from urllib.parse import quote_plus
 
 _IT = r"(?:this|the selection|(?:this|the) (?:selected |highlighted )?text|the selected text|what i(?:'ve| have)? (?:selected|highlighted)|these|these lines|these words|this list|this word|this sentence|this paragraph)"
+_MANY = r"(?:these|them all|the selection|(?:these|the|the selected|the highlighted|my selected) (?:numbers|amounts|prices|values|figures)|what i(?:'ve| have)? (?:selected|highlighted))"
 ASKS = [(re.compile(p, re.I), how) for p, how in (
     (rf"(?:make|turn|change|put|convert) {_IT} (?:into |to |in |all )*(?:upper ?case|(?:all )?caps|capitals|capital letters)|uppercase {_IT}", "upper"),
     (rf"(?:make|turn|change|put|convert) {_IT} (?:into |to |in |all )*(?:lower ?case|small letters)|lowercase {_IT}", "lower"),
@@ -22,6 +25,11 @@ ASKS = [(re.compile(p, re.I), how) for p, how in (
     (rf"(?:remove|delete|take out) (?:the |all )?line breaks(?: (?:in|from) {_IT})?|(?:make|turn|put) {_IT} (?:into |on |in )?one line", "join"),
     (rf"(?:count|how many) (?:the )?words(?: (?:in|are in|are|is|does)(?: there in)? {_IT}(?: have)?)?|how long is (?:{_IT})|(?:word|character) count(?: (?:of|for) {_IT})?"
      rf"|count (?:the )?(?:characters|letters)(?: (?:in|of) {_IT})?", "count"),
+    (rf"(?:add|sum) (?:up )?{_MANY}(?: up)?(?: together)?|(?:what(?:'s| is) |give me )?the (?:sum|total) of {_MANY}|what do(?:es)? {_MANY} add up to|add this up|sum this up", "sum"),
+    (rf"(?:(?:what(?:'s| is) |give me )?the )?average of {_MANY}", "average"),
+    (r"(?:calculate|compute|work out|solve) (?:this|the selection|the selected (?:sum|text)|this sum)", "math"),
+    (r"read (?:me )?(?:the selection|the (?:selected|highlighted) (?:text|part|words)|what i(?:'ve| have)? (?:selected|highlighted)|(?:this|the) selected text)(?: to me| aloud| out loud| for me)?", "aloud"),
+    (r"paste(?: (?:it|this|that))? (?:without (?:the |any )?(?:formatting|format|styles?|styling)|(?:as |in )?plain(?: text)?|as text(?: only)?|(?:and )?match(?:ing)? (?:the )?(?:style|formatting))", "plain"),
     (rf"(?:google|search(?: google| the web| online)? for|look up|search) {_IT}|look this up(?: on google| online)?", "google"))]
 # There ctrl+C stops the program that is running, unless text is selected. A Mac copies with cmd+C.
 TERMINAL = re.compile(r"\b(?:powershell|command prompt|cmd\.exe|terminal|windows subsystem|ubuntu|mingw64|konsole|xterm)\b", re.I)
@@ -78,18 +86,67 @@ def changed(text: str, how: str) -> str:
     return lead + body + tail
 
 
+def numbers(text: str) -> list[Fraction]:
+    """The amounts in it. Dates, times, percentages and numbers inside words are none."""
+    out = []
+    for m in re.finditer(r"(?<![\w.,:/%-])(?P<neg>[-−(])?\s?[$€£¥]?(?P<minus>[-−])?(?P<n>\d[\d.,]*)(?P<close>\))?(?![\w%:/]|-\d| ?%)", text):
+        n = m["n"].rstrip(".,")
+        if re.fullmatch(r"\d{1,3}(?:\.\d{3})+,\d+|\d+,\d{1,2}", n):
+            n = n.replace(".", "").replace(",", ".")  # 1.234,50 as in much of Europe
+        elif re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", n):
+            n = n.replace(",", "")
+        if not re.fullmatch(r"\d+(?:\.\d+)?", n):
+            continue
+        less = m["minus"] or m["neg"] and (m["neg"] != "(" or m["close"])
+        out.append(-Fraction(n) if less else Fraction(n))
+    return out
+
+
 class Selection:
     COPY_S, PASTE_S = 0.8, 0.4  # how long an app may take to copy, and to take what is pasted
 
     def __init__(self, clipboard, hands):
         self.clipboard, self.hands = clipboard, hands  # with take(), give(text), and back(kept)
+        self.quick = None                    # keeps a result, for "type the answer" (quick.py)
+        self.read = None                     # reads a text out loud (reading.py)
+        self._lock, self._owed = threading.Lock(), None  # what belongs on the clipboard, and what is on it
+        self._giving = None                  # the thread that gives it back
 
     def _keys(self, letter: str):
         self.hands.press(("cmd+" if sys.platform == "darwin" else "ctrl+") + letter)
 
+    def settle(self, after: float = 0.0):
+        """Gives back what was on the clipboard before, once the app has had time to take what was pasted."""
+        time.sleep(after)
+        with self._lock:  # not for longer: the clipboard needs the interface's thread, and that may be waiting here
+            owed, self._owed = self._owed, None
+        if owed and self.clipboard.text() == owed[1]:  # or the person has copied something meanwhile
+            self.clipboard.back(owed[0])
+
+    def finish(self):
+        if self._giving:
+            self._giving.join()
+
+    def _paste(self, text: str, kept: dict):
+        self.clipboard.give(text)
+        self._owed = kept, text
+        try:
+            self._keys("v")
+        finally:
+            self._giving = threading.Thread(target=self.settle, args=(self.PASTE_S,), daemon=True)
+            self._giving.start()
+
     def carry_out(self, step: dict, open_page) -> str:
         """Does it, and gives what to tell."""
-        kept = self.clipboard.take()  # and it is empty now, so that a copy shows
+        from .quick import figures, shown  # here, as that needs commands.py, which needs this
+        self.finish()
+        if step["how"] == "plain":
+            if not (text := self.clipboard.text()):
+                raise ValueError("there is no text on the clipboard")
+            self._paste(text, self.clipboard.take())
+            step["changed"] = True
+            return "Pasted without formatting."
+        kept, pasted = self.clipboard.take(), False  # and it is empty now, so that a copy shows
         try:
             self._keys("c")
             end = time.monotonic() + self.COPY_S
@@ -101,6 +158,23 @@ class Selection:
             if how == "count":
                 words, letters = len(re.findall(r"\S*\w\S*", text)), len(text.strip())
                 return f"{words:,} word{'' if words == 1 else 's'} and {letters:,} character{'' if letters == 1 else 's'}."
+            if how in ("sum", "average"):
+                found = numbers(text)
+                if len(found) < 2:
+                    raise ValueError("I can't find several numbers in what is selected")
+                total = sum(found)
+                result = total if how == "sum" else total / len(found)
+                if self.quick:
+                    self.quick.keep(result)
+                return f"The {len(found)} numbers add up to {shown(total)}." if how == "sum" else f"The average of the {len(found)} numbers is {shown(result)}."
+            if how == "math":
+                if not (told := self.quick and len(text) < 120 and self.quick.sums(figures("what is " + text.strip().rstrip("= ").lower()))):
+                    raise ValueError("that isn't a sum I can work out")
+                return told
+            if how == "aloud":
+                if not self.read:
+                    raise ValueError("I have no voice here")
+                return self.read(text)
             if how == "google":
                 words = " ".join(text.split())
                 if len(words) > 300:
@@ -110,10 +184,9 @@ class Selection:
             new = changed(text, how)
             if new == text:
                 return "It is like that already."
-            self.clipboard.give(new)
-            self._keys("v")
-            step["changed"] = True
-            self.hands.wait(self.PASTE_S)
+            pasted = step["changed"] = True
+            self._paste(new, kept)
             return "Done."
         finally:
-            self.clipboard.back(kept)
+            if not pasted:
+                self.clipboard.back(kept)

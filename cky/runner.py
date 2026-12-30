@@ -147,7 +147,7 @@ class Runner:
         elif do == "selected":
             if not self.selection:
                 raise ValueError("selected text can't be reached here")
-            if sys.platform != "darwin" and selection.TERMINAL.search(self.eye.scene.title):
+            if step["how"] != "plain" and sys.platform != "darwin" and selection.TERMINAL.search(self.eye.scene.title):
                 raise ValueError("copying in a terminal could stop what runs there, so I left it alone")
             step["told"] = self.selection.carry_out(step, self.apps and self.apps.open)
         elif do == "folder":

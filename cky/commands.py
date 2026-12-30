@@ -235,6 +235,8 @@ def parse(text: str, find_app, on_screen=lambda words: 0, more=lambda part: None
     text = FILLER.sub("", CALLED.sub("", text.strip()))
     if places := arrange.said(plain(text), find_app):
         return places
+    if picked := selection.steps(text):  # "paste and match style" is one command
+        return picked
     parts = re.split(r",?\s+(?:and then|then|and)\s+|[.;]\s+(?=\w)", text.strip())
     if len(parts) > 1:
         steps = []

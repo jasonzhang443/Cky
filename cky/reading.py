@@ -133,7 +133,13 @@ def pieces(found: list[Line]) -> list[str]:
             else:
                 text += " "
         text, before = text + l.text, l
-    text = re.sub(r"(?<=\S)(?:\[\d+\])+", "", text)  # references, as in an encyclopedia
+    return split(text)
+
+
+def split(text: str) -> list[str]:
+    """A text in parts short enough to say in one go. A line without an end to its sentence gets one."""
+    text = re.sub(r"(?<![.!?:;,…。\s])[ \t]*\n\s*(?=[^\sa-z])", ". ", text.strip())
+    text = re.sub(r"(?<=\S)(?:\[\d+\])+", "", re.sub(r"\s+", " ", text))  # references, as in an encyclopedia
     out = []
     for sentence in re.split(r"(?<=[.!?…。])\s+", text.strip()):
         while len(sentence) > PIECE:
@@ -173,6 +179,14 @@ class Reading:
             self.numbers.hide()
             return self._read(column(self.scene.items, start=item.id) or [Line(item)]) if item else "That is no longer on the screen."
         return None
+
+    def text(self, text: str) -> str:
+        """Reads this text."""
+        parts = split(text)
+        if not parts:
+            return "There is nothing to read in that."
+        self._last = ""
+        return self._say(parts)
 
     def _read(self, found: list[Line]) -> str:
         parts = pieces(found)

@@ -204,7 +204,7 @@ class Quick:
     def last(self) -> Fraction | None:
         return self._last if time.monotonic() - self._at < self.GO_ON_S else None
 
-    def _keep(self, n: Fraction):
+    def keep(self, n: Fraction):
         self._last, self._at = n, time.monotonic()
 
     def said(self, text: str) -> str | None:
@@ -214,25 +214,25 @@ class Quick:
         low = re.sub(r"^(?:tell me|do you know|show me) (?=what|how)", "", low)
         if len(low) > 120:
             return None
-        return self._dates(low) or clocks.said(figures(low), self.now()) or self._units(low) or self._sums(low)
+        return self._dates(low) or clocks.said(figures(low), self.now()) or self._units(low) or self.sums(low)
 
     def steps(self, text: str) -> list[dict] | None:
         """Typing the last result, if that was asked."""
         text = FILLER.sub("", CALLED.sub("", text.strip())).strip().rstrip(".!")
         return [{"do": "type", "text": shown(self.last, commas=False)}] if self.last is not None and TYPE.fullmatch(text) else None
 
-    def _sums(self, low: str) -> str | None:
+    def sums(self, low: str) -> str | None:
         asked = ASKING.match(low)
         low = figures(ASKING.sub("", low))
         if m := re.fullmatch(r"(?:an? )?(\d+(?:\.\d+)?) ?(?:%|per ?cent) tip (?:on|for|of) (?:an? )?(\d+(?:\.\d+)?)(?: dollars| euros| pounds)?", low):
             tip = Fraction(m[1]) / 100 * Fraction(m[2])
-            self._keep(tip)
+            self.keep(tip)
             return f"The tip is {_said(tip, 2)}, so {_said(tip + Fraction(m[2]), 2)} in all."
         if m := re.fullmatch(r"(?:what |which )?per ?cent(?:age)? of (\d+(?:\.\d+)?) is (\d+(?:\.\d+)?)|(\d+(?:\.\d+)?) (?:is |as )?(?:what|a|which) per ?cent(?:age)? of (\d+(?:\.\d+)?)", low):
             part, whole = (Fraction(m[2]), Fraction(m[1])) if m[1] else (Fraction(m[3]), Fraction(m[4]))
             if not whole:
                 return None
-            self._keep(part / whole * 100)
+            self.keep(part / whole * 100)
             return f"{shown(part)} is {_said(part / whole * 100, 2)}% of {shown(whole)}."
         low = re.sub(r"\b(\d+(?:\.\d+)?) (?:split|divided) (?:into )?(\d+) ways\b", r"\1 / \2", low)
         for words, part in PARTS.items():
@@ -255,7 +255,7 @@ class Quick:
             return None
         if abs(n) >= 10 ** 15:
             return None
-        self._keep(n)
+        self.keep(n)
         written = re.sub(r" ?([*/+]) ?", r" \1 ", low).replace("*", "×").replace("/", "÷").replace("sqrt", "√").replace("  ", " ").strip()
         written = re.sub(r" ?\^ ?", "^", written).replace("√ ", "√")
         written = re.sub(r"(?<![\d.])\d{4,}", lambda m: f"{int(m[0]):,}", written)
@@ -271,12 +271,12 @@ class Quick:
             if a in HEAT and b in HEAT:
                 a, b = HEAT[a], HEAT[b]
                 got = n if a == b else (n - 32) * 5 / 9 if b == "C" else n * 9 / 5 + 32
-                self._keep(round(got, 1))
+                self.keep(round(got, 1))
                 return f"{shown(n)} °{a} is {_said(got, 1)} °{b}."
             if a in HEAT or b in HEAT or UNITS[a][0] != UNITS[b][0]:
                 return None
             got = n * UNITS[a][1] / UNITS[b][1]
-            self._keep(got)
+            self.keep(got)
             many = m["n"].capitalize() if m["n"][0].isalpha() else shown(n)
             return f"{many} {m['a'].strip()} {'is' if n == 1 or m['n'][0].isalpha() else 'are'} {_said(got, 3)} {m['b'].strip()}."
         return None
@@ -299,7 +299,7 @@ class Quick:
             days = (d - today).days
             if days < 0:
                 return f"That was {_full(d, today)}."
-            self._keep(Fraction(days))
+            self.keep(Fraction(days))
             weeks = f"{days // 7} week{'' if days // 7 == 1 else 's'}" + (f" and {days % 7} day{'' if days % 7 == 1 else 's'}" if days % 7 else "")
             return f"{weeks if m[1] == 'weeks' and days >= 7 else f'{days:,} day' + ('' if days == 1 else 's')}, until {_full(d, today)}."
         if m := re.fullmatch(r"what(?:'s| is| will be)? ?(?:the )?(?:date|day)(?: is it| will it be| is)? (?:in )?(\w+) (day|week)s?(?: from (?:now|today))?", figures(low)):

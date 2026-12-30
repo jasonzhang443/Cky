@@ -79,6 +79,8 @@ def main() -> int:
     session.quick, session.lists = Quick(), Lists(data_dir() / "lists.json")
     session.copying = Copying(eye.scene, Clipboard(app.clipboard()).put)
     runner.selection = Selection(Borrowed(app.clipboard()), hands)
+    runner.selection.quick = session.quick
+    app.aboutToQuit.connect(runner.selection.settle)
     session.lookout = Lookout(eye.scene, session.spotted)
     ui.beep.connect(app.beep)
     ui.appear.connect(lambda: bar.isVisible() or bar.show())
@@ -176,6 +178,7 @@ def main() -> int:
 
     session.speaker.on_trouble = voiceless
     session.reading = Reading(eye.scene, session.speaker, lambda: tuple(hands.mouse.position), session.numbers)
+    runner.selection.read = session.reading.text
     voice.deafened = lambda: session.speaker.speaking and not session.working  # during work it has to hear “stop”
     eye.working = lambda: session.working or bar.typing
 

@@ -409,6 +409,11 @@ def reworded(runner, hands, window) -> str:
             count = commands.parse("count the words in this", lambda name: None)
             runner.run(commands.parse("select all", lambda name: None) + count, from_user=True)
             told.append(count[0]["told"])
+            began = time.perf_counter()
+            runner.run(commands.parse("select all", lambda name: None) + commands.parse("paste without formatting", lambda name: None), from_user=True)
+            window.expect("text", "kept", timeout=4)
+            told.append(f"pasted plain in {(time.perf_counter() - began) * 1000:.0f} ms")
+            runner.selection.finish()
         except Exception as e:
             told.append(f"{type(e).__name__}: {e}")
     ended = beside(work, app, 20)
