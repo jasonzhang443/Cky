@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.30.1
+- Mac: in 0.30.0, a test on a Mac found no selected text, so "Make this uppercase" and the like did nothing there. Cky now reads and writes the Mac's clipboard directly, which should fix this. Not confirmed on a Mac yet.
+- If it still fails, the self-test now says at which step.
+
 ## 0.30.0
 - More for the text you have selected, without Claude: "Add up these numbers", "What's the average of these?", "Calculate this" and "Read the selection to me". After a sum, "Type the answer" writes the result.
 - "Paste without formatting" pastes only the words of what you copied.

@@ -282,6 +282,13 @@ class Clipboard(QObject):
         return bool(text)
 
 
+def borrowed(app) -> "Borrowed":
+    if sys.platform == "darwin":
+        from .mac_clipboard import MacClipboard
+        return MacClipboard()
+    return Borrowed(app.clipboard())
+
+
 class Borrowed(QObject):
     """The clipboard for a moment, from any thread. What was on it, pictures and all, comes back afterwards."""
     _ask = Signal(object)
@@ -323,6 +330,10 @@ class Borrowed(QObject):
                 data.setImageData(image)
             self._clipboard.setMimeData(data)
         self._there(act)
+
+    def state(self) -> str:
+        """For the self-test: what kinds of content it holds."""
+        return self._there(lambda: f"{len(self._clipboard.mimeData().formats())} kinds of content")
 
 
 class Bridge(QObject):

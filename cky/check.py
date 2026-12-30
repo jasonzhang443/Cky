@@ -393,13 +393,26 @@ def reworded(runner, hands, window) -> str:
 
     from . import commands
     from .selection import Selection
-    from .ui import Borrowed
+    from .ui import borrowed
     app, told = QApplication.instance() or QApplication([]), []
-    runner.selection, before = Selection(Borrowed(app.clipboard()), hands), app.clipboard().text()
-    app.clipboard().setText("kept")
+    if sys.platform == "darwin":
+        from AppKit import NSApp
+        NSApp.setActivationPolicy_(1)  # as in the app, and the practice window keeps the keyboard
+    clipboard = borrowed(app)
+    runner.selection, before = Selection(clipboard, hands), clipboard.text()
+    clipboard.give("kept")
+    front = whose()[1] if sys.platform == "darwin" else None
 
     def work():
         try:
+            clipboard.give("")
+            runner.run(commands.parse("select all", lambda name: None), from_user=True)
+            was = clipboard.state()
+            runner.run([{"do": "key", "keys": commands.SHORTCUTS["copy"]}], from_user=True)
+            time.sleep(0.5)
+            told.append(f"copying alone gave {len(clipboard.text())} characters (before: {was}, after: {clipboard.state()}), "
+                        f"the practice window {'has' if not front or front() == window.pid else 'does NOT have'} the keyboard")
+            clipboard.give("kept")
             runner.run(commands.parse("select all", lambda name: None), from_user=True)
             began = time.perf_counter()
             steps = commands.parse("Make this uppercase", lambda name: None)
@@ -417,8 +430,8 @@ def reworded(runner, hands, window) -> str:
         except Exception as e:
             told.append(f"{type(e).__name__}: {e}")
     ended = beside(work, app, 20)
-    told.append("the clipboard is as it was" if app.clipboard().text() == "kept" else "the clipboard is NOT as it was")
-    app.clipboard().setText(before)
+    told.append("the clipboard is as it was" if clipboard.text() == "kept" else "the clipboard is NOT as it was")
+    clipboard.give(before)
     return "; ".join(told + ["it took too long"] * (not ended))
 
 
