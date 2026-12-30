@@ -14,6 +14,7 @@ from PySide6.QtCore import QTextBoundaryFinder
 
 from .commands import CALLED, FILLER, STOP, plain, said_to_us
 from .hands import Stopped
+from .inserts import inline
 
 START = re.compile(r"(?:(?:start|begin|switch to|turn on) (?:the )?(?:dictating|dictation(?: mode)?|dictated|typing)|dictation(?: mode)?(?: on)?|"
                    r"take (?:a |some )?dictation|dictate|(?:type|write|take)(?: down)? (?:what|everything) i (?:say|am saying|m saying|im saying))")
@@ -194,7 +195,7 @@ class Dictation:
         else:
             text = unicodedata.normalize("NFC", text)  # é as one letter, because one backspace deletes all of it
             space = self._text and not self._text.endswith("\n") and not NO_SPACES.search(self._text)
-            typed = (" " if space else "") + text.strip()
+            typed = (" " if space else "") + inline(text.strip())
             steps = [{"do": "type", "text": typed}]
         session.ui.said(text.strip())
         session.runner.run(steps, from_user=True, asked=asked)

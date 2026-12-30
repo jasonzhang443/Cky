@@ -486,6 +486,9 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
         note(True, "typing with accents")
         step = "dictation"
         note(True, "dictation, corrected by voice", corrected(r, hands, window, "Ada LÖVE 42"))
+        r.run([{"do": "type", "text": "🚀"}])
+        window.expect("text", "Ada LÖVE 42🚀")
+        note(True, "typing an emoji")
         step = "a button"
         r.run([{"do": "click", "target": "Continue"}, {"do": "click", "target": "Confirm seats"},
                {"do": "wait_for", "target": "Seats confirmed", "seconds": 5}])

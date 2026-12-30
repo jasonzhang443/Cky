@@ -7,7 +7,7 @@ import re
 import sys
 from urllib.parse import quote_plus
 
-from . import NAME, arrange, folders, web
+from . import NAME, arrange, folders, inserts, web
 
 # The app's name, Cky, and what speech recognition writes for it. Real words count only after "hey" or before a pause.
 CALLED = re.compile(r"^(?:(?:hey|ok|okay)[\s,]+(?:cky|c\.? ?k\.? ?y|sky|kai|kye|ski)|cky|c\.? ?k\.? ?y|sky(?=[,.!]))\b[\s,.!]*", re.I)
@@ -216,9 +216,11 @@ def _one(text: str, find_app, on_screen) -> list[dict] | None:
             if m[1].startswith("right"):
                 step["button"] = "right"
             return [step]
+    if named := inserts.steps(text):
+        return named
     if m := re.fullmatch(r"type[,:]?\s+(.+)", text, re.I | re.S):
         if not COMPOSING.match(m[1]):
-            return [{"do": "type", "text": m[1].strip("\"“”")}]
+            return [{"do": "type", "text": inserts.inline(m[1].strip("\"“”"))}]
     return folders.steps(text) or web.steps(text, find_app)
 
 

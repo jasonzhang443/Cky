@@ -2,6 +2,12 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.28.0
+- Emoji by name: "Type a heart emoji", "Insert three fire emojis". It works while dictating too: "Great job clapping hands emoji" is typed as "Great job 👏".
+- Signs by name: "Insert a check mark", "Type a degree sign", "Type an em dash".
+- "Type today's date" and "Insert the current time" write them the way your computer does.
+- The self-test now types an emoji too.
+
 ## 0.27.0
 - Find files by name, without Claude: "Find the file called budget", "Open the PDF called lease", "Open the folder called taxes". Cky looks on your desktop and in your documents, downloads, pictures, videos and music. If it finds several, it lists them, and you say "the second one". Programs, installers and archives are only shown in their folder.
 - The self-test now times a click up to the moment the button goes down. Before, it counted about 100 ms more on Windows and Macs, for which its own practice button stays down. So its numbers for "command to click" are lower than in earlier versions without Cky being faster.
