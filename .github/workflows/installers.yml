@@ -186,15 +186,23 @@ jobs:
 
   release:
     needs: [mac, windows]
-    # A Mac that GitHub had none free of counts as cancelled, which is fine if the other one passed. A failure is not.
+    # GitHub also counts a Mac it had none free of as a failure, so the first step looks at what really ran.
     if: >-
       always() && github.repository == 'jasonzhang443/Cky' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.share)
-      && needs.windows.result == 'success' && (needs.mac.result == 'success' || needs.mac.result == 'cancelled')
+      && needs.windows.result == 'success' && needs.mac.result != 'skipped'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     concurrency: release
     steps:
+      - name: Stop if a Mac began and did not pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.name | startswith("mac")) | [.name, .conclusion, (.steps | length)] | @tsv' | tee macs.txt
+          grep -q success macs.txt || { echo "::warning::No Mac passed, so nothing is published."; exit 1; }
+          if awk -F'\t' '$2 != "success" && $3 > 0' macs.txt | grep .; then echo "::error::A Mac did not pass."; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
