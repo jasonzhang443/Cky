@@ -23,8 +23,8 @@ def changes(version: str, text: str) -> str:
 def open_points(report: str) -> list[str]:
     """What the test Mac tried without success. These steps don't stop a release, so the notes name them."""
     out = []
-    line = re.search(r"selected text to uppercase: (.*)", report)
-    if not line or "Done." not in line[1]:
+    tries = re.findall(r"selected text to uppercase: (.*)", report)  # in the practice window, and in TextEdit
+    if not any("Done." in t for t in tries):
         out.append('- **On a Mac, changing selected text ("Make this uppercase") did not work in our test of this version.**')
     return out
 
