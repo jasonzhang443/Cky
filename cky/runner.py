@@ -3,7 +3,7 @@ import re
 import threading
 import time
 
-from . import arrange, computer, rolling
+from . import arrange, computer, folders, rolling
 from .eye import BAR, Eye
 from .hands import Hands, Stopped
 
@@ -142,6 +142,8 @@ class Runner:
             step["told"] = self.apps.close(step["target"], hands.wait)
         elif do == "hide":
             step["told"] = self.apps.hide(step["target"])
+        elif do == "folder":
+            step["told"] = folders.carry_out(step)
         elif do == "arrange":
             step["was"] = arrange.carry_out(step, hands, self.apps)
         elif do == "roll":

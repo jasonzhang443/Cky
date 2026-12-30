@@ -90,7 +90,7 @@ class Fence:
 
     def __init__(self, hands, ours, at, front):
         self.hands, self.ours, self.at, self.front = hands, ours, at, front   # ours() gives the window's process
-        self.refused = ""
+        self.refused, self.spent, self.acted = "", 0.0, 0.0  # seconds that these looks and the acts took
         self._place = None  # where an act is going on, or "keys"
         self._check, hands.check = hands.check, self.check
         for name in ("click", "drag", "scroll"):
@@ -101,6 +101,13 @@ class Fence:
             setattr(hands, name, self._with_keys(getattr(hands, name)))
 
     def look(self, place):
+        began = time.perf_counter()
+        try:
+            self._look(place)
+        finally:
+            self.spent += time.perf_counter() - began
+
+    def _look(self, place):
         if place == "keys":
             fine, what = self.front() == self.ours(), "Another window has the keyboard"
         else:
@@ -143,7 +150,11 @@ class Fence:
         """The pointer takes a moment to get there, so once more just before it acts."""
         def fenced(x, y, *args, **more):
             self.look((x, y))
-            return act(x, y, *args, **more)
+            began = time.perf_counter()
+            try:
+                return act(x, y, *args, **more)
+            finally:
+                self.acted += time.perf_counter() - began
         return fenced
 
     def _with_keys(self, act):
@@ -509,13 +520,18 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             earlier = 2 if shown and "2" in shown[0].text else 1
         else:
             earlier = 0
-        clicks, reads, stood_in = [], [], 0
+        clicks, looks, acts, reads, stood_in = [], [], [], [], 0
         for times in eye.took.values():
             times.clear()
         for _ in range(12):
+            if fence:
+                fence.spent = fence.acted = 0.0
             began = time.perf_counter()
             r.run([{"do": "click", "target": "Flash"}])
             clicks.append((window.expect("clicked", "Flash") - began) * 1000)
+            if fence:
+                looks.append(fence.spent * 1000)
+                acts.append(fence.acted * 1000)
             changed = window.expect("shown")
             value = f"Changed {len(reads) + 1 + earlier} times"
             assert eye.wait_for(value, 5, hands.stop), f"never read {value!r}"
@@ -525,6 +541,9 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             note(len(borrowed) == before, "pressing a button 12 times without your pointer",
                  f"borrowed {len(borrowed) - before} times")
         note(True, "command to click", f"{statistics.median(clicks):.0f} ms median, {max(clicks):.0f} ms worst")
+        if fence:
+            lines.append(f"      of that, the test's own looks at what lies there took {statistics.median(looks):.0f} ms, and the click itself {statistics.median(acts):.0f} ms")
+            print(lines[-1], flush=True)
         note(True, "screen change to text read", f"{statistics.median(reads):.0f} ms median, {max(reads):.0f} ms worst")
         spent = ", ".join(f"{step} {statistics.median(list(t)) * 1000:.0f} ({max(list(t)) * 1000:.0f})" for step, t in eye.took.items() if t)
         lines.append(f"      ms for each step, median and worst: {spent}")

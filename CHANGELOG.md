@@ -2,6 +2,11 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.26.0
+- Your folders, without Claude: "Open my downloads", "Open the documents folder", "Open the trash".
+- "Open my last download" opens the newest file in Downloads if it is a document, picture, sound or video. Anything else, such as a program or an archive, is only shown in its folder. "Show me my last download" always shows it there.
+- The self-test now says how much of the time from a command to its click is the click itself, and how much is the test's own safety check.
+
 ## 0.25.0
 - Follow a number on the screen: "Tell me when the total changes", "Tell me when the price drops below 50", "Let me know when my score reaches 20". Cky says which number it follows, and tells you once with the old and the new one. All on your computer, without Claude.
 - "Open Gmail" and "Search Gmail for lunch with Ana" work without Claude.

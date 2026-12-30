@@ -25,6 +25,8 @@ Open a web page and try these one at a time:
 | "Open Notepad" or "Open Notes" | The app opens. |
 | "Open YouTube", "Open Gmail", "Search Amazon for headphones", "Look up Ada Lovelace on Wikipedia" | The website opens in your browser, with the search done. It knows about 50 well-known sites. If an app with that name is installed, the app opens instead. |
 | "Directions to the airport", "Find coffee near me", "Create a new Google Doc" | It opens Google Maps with the way or the places, or a new file. You can add "walking" or "by train", and "from Central Park". |
+| "Open my downloads", "Open the documents folder", "Open the trash" | The folder opens. |
+| "Open my last download" | The newest file in Downloads opens, if it is a document, picture, sound or video. Programs, installers and archives are only shown in the folder. A Mac may ask once whether Cky may look into Downloads. |
 | "Close Chrome" or "Hide Slack" | The app closes or gets out of the way. An app with unsaved work can still ask you about it. "Undo that" brings it back. |
 | "Type hello from Cky" | It types into the front window. |
 | "Press Control B" (Command B on a Mac) | It presses the keys. |
