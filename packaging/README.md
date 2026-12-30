@@ -7,7 +7,7 @@ python packaging/build.py mac        # dist/Cky-<version>-Mac.dmg
 python packaging/build.py windows    # dist/Cky-<version>-Windows-Setup.exe
 ```
 
-You need [uv](https://docs.astral.sh/uv/) and curl. For Windows installers also NSIS (`makensis`). To build the Mac app on Linux also `xorriso` and `rcodesign` (`cargo install apple-codesign`). Everything else is downloaded at fixed versions. `.github/workflows/installers.yml` builds both on GitHub, installs them there and tries them.
+You need [uv](https://docs.astral.sh/uv/) and curl. For Windows installers also NSIS (`makensis`). To build the Mac app on Linux also `xorriso` and `rcodesign` (`cargo install apple-codesign`). Everything else is downloaded at fixed versions. `.github/workflows/installers.yml` builds both on GitHub, installs them there and tries them, each time the version in `cky/__init__.py` changes on `main`. If everything passes on Windows and on a Mac, it publishes them as a release, with notes from `notes.py`. If GitHub has no Mac free, that version is not published. To start it by hand, use the Actions page; it publishes only with "share" ticked.
 
 ## What people see when they install
 
@@ -26,7 +26,7 @@ Without a paid certificate, macOS ties the permissions a person gave to one exac
 
 ## Before publishing
 
-`python packaging/verify.py dist/*` opens the finished files. It checks that `personal_account.py` and keys are not in there, that Claude Code is the very file Anthropic published (compared with PyPI), and that the notices in `licenses` came along.
+The workflow runs `python packaging/verify.py` on both. It opens the finished files. It checks that `personal_account.py` and keys are not in there, that Claude Code is the very file Anthropic published (compared with PyPI), and that the notices in `licenses` came along.
 
 ## Decisions
 

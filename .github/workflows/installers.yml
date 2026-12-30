@@ -1,31 +1,40 @@
 name: Installers
 
-# Builds the Mac and Windows installers, installs each one on a real machine and tries it. Started by hand only.
+# Builds the Mac and Windows installers, installs each one on a real machine and tries it. When a new version passes on
+# Windows and on a Mac, and fails on neither Mac, it is published as a release. Started by hand, it only tests.
 #
 # The installers contain Claude Code. Whoever hands them out must first agree to Anthropic's Commercial Terms, and
-# anyone can download the results of a run in a public repository. So they are only kept when "share" is ticked.
+# anyone can download the results of a run in a public repository. In a copy of this repository nothing is published.
 on:
+  push:
+    branches: [main]
+    paths: [cky/__init__.py] # holds the version number
   workflow_dispatch:
     inputs:
       share:
-        description: Keep the installers and put them in a draft release (only after agreeing to Anthropic's Commercial Terms)
+        description: Publish this version if it passes (only after agreeing to Anthropic's Commercial Terms)
         type: boolean
         default: false
       mac:
-        description: The Mac to test on (when GitHub has none free of one kind, try the other)
+        description: The Mac to test on
         type: choice
-        options: [macos-15, macos-26]
-        default: macos-15
+        options: [both, macos-26, macos-15]
+        default: both
 
 permissions:
   contents: read
 
 env:
   CKY_BUILD_CACHE: ${{ github.workspace }}/.cache
+  PUBLISH: ${{ github.repository == 'jasonzhang443/Cky' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.share) }}
 
 jobs:
   mac:
-    runs-on: ${{ inputs.mac }}
+    strategy:
+      fail-fast: false
+      matrix: # GitHub often has no Mac of one kind free, so a new version asks for both
+        os: ${{ fromJSON((github.event_name == 'push' || inputs.mac == 'both') && '["macos-26", "macos-15"]' || format('["{0}"]', inputs.mac)) }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -52,6 +61,8 @@ jobs:
           hdiutil detach /tmp/disk
           codesign --verify --strict --verbose=2 /Applications/Cky.app
           codesign -d -r- /Applications/Cky.app
+      - name: Look inside
+        run: uv run --no-project --python 3.12 python packaging/verify.py /Applications/Cky.app
       - name: Load every part
         run: /Applications/Cky.app/Contents/MacOS/Cky -m cky.parts
       - name: Self-test
@@ -76,15 +87,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mac-results
+          name: mac-results-${{ matrix.os }}
           path: |
             started.png
             check-report.txt
             pictures
       - uses: actions/upload-artifact@v4
-        if: inputs.share
+        if: env.PUBLISH == 'true'
         with:
-          name: mac-installer
+          name: mac-installer-${{ matrix.os }}
           path: dist/*.dmg
 
   windows:
@@ -168,26 +179,44 @@ jobs:
             check.txt
             pictures
       - uses: actions/upload-artifact@v4
-        if: inputs.share
+        if: env.PUBLISH == 'true'
         with:
           name: windows-installer
           path: dist/*.exe
 
   release:
-    if: inputs.share
     needs: [mac, windows]
+    # A Mac that GitHub had none free of counts as cancelled, which is fine if the other one passed. A failure is not.
+    if: >-
+      always() && github.repository == 'jasonzhang443/Cky' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.share)
+      && needs.windows.result == 'success' && (needs.mac.result == 'success' || needs.mac.result == 'cancelled')
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    concurrency: release
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
-          pattern: "*-installer"
           path: files
-          merge-multiple: true
-      - run: |
-          version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' cky/__init__.py)
-          gh release create "v$version" files/* --draft --title "Cky $version" --target "$GITHUB_SHA"
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ secrets.CKY_MAC_CERT && 'signed' || '' }}
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' cky/__init__.py)
+          newest=$(gh release list --limit 100 --json tagName --jq '.[].tagName' | sed 's/^v//' | cat - <(echo "$version") | sort -V | tail -1)
+          if gh release view "v$version" > /dev/null 2>&1; then echo "$version is out already."; exit 0; fi
+          if [ "$newest" != "$version" ]; then echo "$newest is newer and out already."; exit 0; fi
+          for mac in macos-26 macos-15 none; do [ ! -d "files/mac-installer-$mac" ] || break; done
+          if [ $mac = none ]; then echo "::warning::No Mac was free, so $version isn't published."; exit 0; fi
+          for results in files/mac-results-*; do # a Mac that began the test must also have finished it
+            [ -d "files/mac-installer-${results#files/mac-results-}" ] || { echo "::error::${results#files/} did not pass."; exit 1; }
+          done
+          mkdir out
+          mv files/mac-installer-$mac/*.dmg out/Cky-Mac.dmg
+          mv files/windows-installer/*.exe out/Cky-Windows-Setup.exe
+          python3 packaging/verify.py out/Cky-Windows-Setup.exe
+          python3 packaging/notes.py out files/mac-results-$mac/check-report.txt $SIGNED > notes.md
+          cat notes.md
+          gh release create "v$version" out/* --title "Cky $version (beta)" --notes-file notes.md --target "$GITHUB_SHA" --latest

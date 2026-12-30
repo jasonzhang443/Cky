@@ -1,6 +1,6 @@
 """Looks inside finished installers before they are published: python packaging/verify.py dist/*
 
-Needs 7z and curl. Reads Mac images that dmg.py made. It fails if the author's own sign-in is in there, if Claude Code is not the file Anthropic published,
+Needs 7z and curl. Reads Mac images that dmg.py made, and an installed Cky.app. It fails if the author's own sign-in is in there, if Claude Code is not the file Anthropic published,
 or if the license notices are missing.
 """
 import json
@@ -40,11 +40,14 @@ def check(installer: Path) -> list[str]:
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
         out = folder / "out"
-        mac, inside = installer.suffix == ".dmg", installer
-        if mac:
-            inside = folder / "disk.raw"
-            dmg.unpack(installer, inside)
-        run("7z", "x", "-y", f"-o{out}", inside)
+        mac, inside = installer.suffix in (".dmg", ".app"), installer
+        if installer.is_dir():
+            out = installer
+        else:
+            if mac:
+                inside = folder / "disk.raw"
+                dmg.unpack(installer, inside)
+            run("7z", "x", "-y", f"-o{out}", inside)
         files = [f for f in out.rglob("*") if f.is_file()]
         app = next(f.parent for f in files if f.name == "account.py" and f.parent.name == "cky")
         for f in files:
@@ -72,6 +75,7 @@ if __name__ == "__main__":
         path = Path(given)
         found = check(path)
         print("\n".join(f"  WRONG  {w}" for w in found) or "  OK")
-        print("  SHA-256", sha256(path.read_bytes()).hexdigest())
+        if path.is_file():
+            print("  SHA-256", sha256(path.read_bytes()).hexdigest())
         bad |= bool(found)
     sys.exit(bad)
