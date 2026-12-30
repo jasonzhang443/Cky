@@ -23,7 +23,7 @@ Open a web page and try these one at a time:
 | "Keep scrolling" | The page scrolls by itself. Say "faster", "slower" or "stop". Start gently with "scroll slowly". It ends at the end of the page, when you type, or when you ask for something else. |
 | "Go back" | The browser goes back. |
 | "Open Notepad" or "Open Notes" | The app opens. |
-| "Open YouTube", "Search Amazon for headphones", "Look up Ada Lovelace on Wikipedia" | The website opens in your browser, with the search done. It knows about 50 well-known sites. If an app with that name is installed, the app opens instead. |
+| "Open YouTube", "Open Gmail", "Search Amazon for headphones", "Look up Ada Lovelace on Wikipedia" | The website opens in your browser, with the search done. It knows about 50 well-known sites. If an app with that name is installed, the app opens instead. |
 | "Directions to the airport", "Find coffee near me", "Create a new Google Doc" | It opens Google Maps with the way or the places, or a new file. You can add "walking" or "by train", and "from Central Park". |
 | "Close Chrome" or "Hide Slack" | The app closes or gets out of the way. An app with unsaved work can still ask you about it. "Undo that" brings it back. |
 | "Type hello from Cky" | It types into the front window. |
@@ -33,6 +33,7 @@ Open a web page and try these one at a time:
 | "Change Monday to Tuesday", "Capitalize friday", "Put nice in quotes", "Delete the last two words" | While dictating: it corrects what you just said. Once you click or type yourself, it no longer knows where those words are and types the sentence instead. Apps that correct spelling by themselves can throw it off. |
 | "Show numbers" | A small number appears on everything you can click. Say "12" to click that one, or "right-click 12". Handy for icons without a name. "Hide numbers" takes them away. |
 | "Tell me when it says Done" | It watches the screen for that word, then beeps and tells you on the bar. "Tell me when it no longer says Uploading" waits until the word is gone. The words have to be readable on the screen that Cky watches, and the bar has to stay open. Say "stop watching" to end it. "Stop" and Escape twice end it too. |
+| "Tell me when the total changes", "Tell me when the price drops below 50" | It follows a number that you can see on the screen, and tells you once. It first says which number it means, so check that. Also "goes above", "reaches", "goes up" and "goes down". The page has to stay in view, and some pages only show new numbers after you reload them. |
 | "Click Edit" | It clicks what has that name. If there are several, a number appears on each of them, and you say the one you mean. "Click the second Edit" or "click the last Edit" clicks that one straight away. |
 | "Put this window on the left half" | The window goes there at once. Also right, top, bottom, a corner ("the top right corner"), a third ("the left third"), "center this window" and "fill the screen with Chrome". |
 | "Put Chrome on the left and Notes on the right" | Both windows go side by side. Cky opens an app that isn't open yet. |

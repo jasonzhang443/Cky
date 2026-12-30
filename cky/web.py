@@ -9,7 +9,7 @@ from urllib.parse import quote, quote_plus, unquote_plus
 _S = {
     "google": ("https://www.google.com", "https://www.google.com/search?q="),
     "youtube|you tube": ("https://www.youtube.com", "https://www.youtube.com/results?search_query="),
-    "google mail": ("https://mail.google.com", "https://mail.google.com/mail/u/0/#search/"),
+    "gmail|g mail|google mail": ("https://mail.google.com", "https://mail.google.com/mail/u/0/#search/"),
     "google maps|google map|maps": ("https://www.google.com/maps", "https://www.google.com/maps/search/?api=1&query="),
     "google images": ("https://images.google.com", "https://www.google.com/search?udm=2&q="),
     "google news": ("https://news.google.com", "https://news.google.com/search?q="),
@@ -93,7 +93,7 @@ def steps(text: str, find_app=lambda name: None) -> list[dict] | None:
         if m := pattern.fullmatch(text):
             name = (m["s"] or m.groupdict().get("s2")).lower()
             if pattern is SEARCH[1] and SITES[name] == SITES["google mail"]:
-                return None  # "find the bill on Google Mail" is about one mail, not about words to look for
+                return None  # "find the bill on Gmail" is about one mail, not about words to look for
             if name in ("spotify", "netflix") and find_app(name):
                 return None  # it plays there, not in the browser
             where, words = SITES[name][1], _asked(m["w"])

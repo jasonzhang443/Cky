@@ -6,12 +6,12 @@ G, MAPS = "https://www.google.com/", "https://www.google.com/maps/"
 
 
 @pytest.mark.parametrize("words, url", [
-    ("Open YouTube.", "https://www.youtube.com"), ("Hey Cky, go to Google Mail", "https://mail.google.com"), ("open up Google Maps", "https://www.google.com/maps"),
+    ("Open YouTube.", "https://www.youtube.com"), ("Hey Cky, go to Gmail", "https://mail.google.com"), ("open up Google Maps", "https://www.google.com/maps"),
     ("take me to the Wikipedia website", None), ("open Wikipedia", "https://www.wikipedia.org"),
     ("Search Amazon for noise cancelling headphones", "https://www.amazon.com/s?k=noise+cancelling+headphones"),
     ("look up Ada Lovelace on Wikipedia", "https://en.wikipedia.org/w/index.php?search=Ada+Lovelace"),
     ("Play lofi beats on YouTube", "https://www.youtube.com/results?search_query=lofi+beats"),
-    ("search Google Mail for lunch with Ana", "https://mail.google.com/mail/u/0/#search/lunch%20with%20Ana"),
+    ("search Gmail for lunch with Ana", "https://mail.google.com/mail/u/0/#search/lunch%20with%20Ana"),
     ("search for C++ & Rust on GitHub", "https://github.com/search?q=C%2B%2B+%26+Rust"),
     ("Open YouTube and search for lofi beats", "https://www.youtube.com/results?search_query=lofi+beats"),
     ("Directions to the airport", MAPS + "dir/?api=1&destination=the+airport"),
@@ -25,7 +25,7 @@ def test_opens(words, url):
 
 
 @pytest.mark.parametrize("words", [
-    "search Amazon for it", "find my order on Amazon", "look up this word on Wikipedia", "play the video on YouTube", "find the bill on Google Mail",
+    "search Amazon for it", "find my order on Amazon", "look up this word on Wikipedia", "play the video on YouTube", "find the bill on Gmail",
     "directions to his office", "search Instagram for cats", "open the YouTube tab", "open YouTube and play the first video", "show me the price on Amazon",
     "search for shoes on that site", "find the notes in Notion", "directions", "follow the directions to install it"])
 def test_leaves_the_rest_to_claude(words):

@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.25.0
+- Follow a number on the screen: "Tell me when the total changes", "Tell me when the price drops below 50", "Let me know when my score reaches 20". Cky says which number it follows, and tells you once with the old and the new one. All on your computer, without Claude.
+- "Open Gmail" and "Search Gmail for lunch with Ana" work without Claude.
+
 ## 0.24.0
 - Websites open by name, without Claude: "Open YouTube", "Go to Reddit". An installed app with the same name comes first.
 - Search in them the same way: "Search Amazon for headphones", "Look up Ada Lovelace on Wikipedia", "Open YouTube and search for lofi beats".
@@ -24,7 +28,7 @@ Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unl
 ## 0.19.0
 - "Set the volume to 30", "Full volume", "What's the volume?", "How much battery is left?" and "Lock the screen", all without Claude. "Undo that" brings the old volume back.
 - "Mute" and "Unmute" now do what they say. Before, both pressed the same key, so "Unmute" could mute.
-- Macs: the picture without Cky's own windows, added in 0.13.0, still showed them on the test Mac. The check at the start could not notice that. Now Cky notices it from its number tags, and then goes back to the ordinary picture, in which it covers the tags up. Its pointer and shapes can still show in what it sees there. The self-test now reports more about this.
+- Macs: Cky now notices if its own windows show in the picture that should leave them out, from its number tags. It then goes back to the ordinary picture, in which it covers the tags up. The self-test now reports more about this. (An earlier note here said that they did show on a test Mac. A stricter count found none on macOS 15 and 26, so that was most likely a counting mistake.)
 
 ## 0.18.0
 - Copy what you see, by voice: "Copy the email address", "Copy the phone number", "Copy the link", "Copy the code", "Copy the line that says Total", "Copy the text on this page". It works on anything Cky can read, also where nothing can be selected, such as in a picture, a paused video or a dialog. If there are several, Cky lists them, and "the second one" picks one.
