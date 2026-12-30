@@ -8,7 +8,7 @@ import math
 import sys
 import time
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QPointF, QRect, QRectF, Qt, QThread, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QConicalGradient, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
                                QWidget)
@@ -280,6 +280,49 @@ class Clipboard(QObject):
         if text:
             self._put.emit(text)
         return bool(text)
+
+
+class Borrowed(QObject):
+    """The clipboard for a moment, from any thread. What was on it, pictures and all, comes back afterwards."""
+    _ask = Signal(object)
+
+    def __init__(self, clipboard):
+        super().__init__()
+        self._clipboard = clipboard
+        self._ask.connect(lambda act: act(), Qt.ConnectionType.BlockingQueuedConnection)
+
+    def _there(self, act):
+        """Does it on the interface's own thread, and waits for that."""
+        if QThread.currentThread() is self.thread():
+            return act()
+        got = []
+        self._ask.emit(lambda: got.append(act()))
+        return got[0]
+
+    def take(self) -> dict:
+        def act():
+            now = self._clipboard.mimeData()
+            kept = {f: bytes(now.data(f)) for f in now.formats()} if now else {}
+            kept["image"] = self._clipboard.image() if now and now.hasImage() else None
+            self._clipboard.clear()
+            return kept
+        return self._there(act)
+
+    def text(self) -> str:
+        return self._there(self._clipboard.text)
+
+    def give(self, text: str):
+        self._there(lambda: self._clipboard.setText(text))
+
+    def back(self, kept: dict):
+        def act():
+            data, image = QMimeData(), kept.pop("image", None)
+            for form, content in kept.items():
+                data.setData(form, content)
+            if image is not None:
+                data.setImageData(image)
+            self._clipboard.setMimeData(data)
+        self._there(act)
 
 
 class Bridge(QObject):

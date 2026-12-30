@@ -26,12 +26,13 @@ from .numbers import Numbers
 from .quick import Quick
 from .reading import Reading
 from .runner import Runner
+from .selection import Selection
 from .session import Session
 from .settings_window import SettingsWindow
 from .speaker import Speaker
 from .taught import Taught
 from .timers import Timers
-from .ui import Bar, Bridge, Clipboard, Cursor, Overlay, pixels
+from .ui import Bar, Borrowed, Bridge, Clipboard, Cursor, Overlay, pixels
 from .voice import Voice
 
 
@@ -77,6 +78,7 @@ def main() -> int:
     session.numbers = Numbers(eye.scene, ui.draw.emit)
     session.quick, session.lists = Quick(), Lists(data_dir() / "lists.json")
     session.copying = Copying(eye.scene, Clipboard(app.clipboard()).put)
+    runner.selection = Selection(Borrowed(app.clipboard()), hands)
     session.lookout = Lookout(eye.scene, session.spotted)
     ui.beep.connect(app.beep)
     ui.appear.connect(lambda: bar.isVisible() or bar.show())

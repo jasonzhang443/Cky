@@ -7,7 +7,7 @@ import re
 import sys
 from urllib.parse import quote_plus
 
-from . import NAME, arrange, folders, inserts, web
+from . import NAME, arrange, folders, inserts, selection, web
 
 # The app's name, Cky, and what speech recognition writes for it. Real words count only after "hey" or before a pause.
 CALLED = re.compile(r"^(?:(?:hey|ok|okay)[\s,]+(?:cky|c\.? ?k\.? ?y|sky|kai|kye|ski)|cky|c\.? ?k\.? ?y|sky(?=[,.!]))\b[\s,.!]*", re.I)
@@ -111,6 +111,8 @@ def backwards(steps: list[dict]) -> list[dict] | None:
         return [{"do": "switch", "target": s["target"]} for s in reversed(steps) if not s.get("told", "").endswith("isn't open.")] or None
     if all(s["do"] == "arrange" and s.get("was") for s in steps):
         return [{"do": "arrange", "place": s["place"], "back": s["was"]} for s in reversed(steps)]
+    if all(s["do"] == "selected" and s.get("changed") for s in steps):
+        return [{"do": "key", "keys": SHORTCUTS["undo"], "times": len(steps)}]
     if all(s["do"] in ("volume", "mute") and "was" in s for s in steps):
         return [{"do": "volume", "level": s["was"]} if s["do"] == "volume" else {"do": "mute", "on": s["was"]} for s in reversed(steps)]
     edit = lambda s: s["do"] == "type" or s["do"] == "key" and s["keys"].replace("cmd+", "ctrl+").replace("alt+", "ctrl+") in _EDITS
@@ -189,6 +191,10 @@ def _one(text: str, find_app, on_screen) -> list[dict] | None:
         return [{"do": "key", "keys": keys, "times": TIMES.get(m[2], 1)}]
     if m := re.fullmatch(r"(?:open|go to|visit)\s+(?:https?://)?((?:[\w-]+\.)+[a-z]{2,}(?:/\S*)?)", text, re.I):
         return [{"do": "open", "target": "https://" + m[1].lower()}]
+    if picked := selection.steps(text):
+        return picked
+    if re.fullmatch(r"(?:google|search .*for) (?:it|that|them|those|him|her)", low):
+        return None  # only Claude can tell what is meant
     if m := re.fullmatch(r"(?:google|search (?:the web|google|online) for)\s+(.+)", text, re.I):
         return [{"do": "open", "target": "https://www.google.com/search?q=" + quote_plus(m[1])}]
     if m := re.fullmatch(r"search (?:on )?youtube for\s+(.+)", text, re.I):

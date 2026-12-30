@@ -42,6 +42,7 @@ Open a web page and try these one at a time:
 | "Put this window on the left half" | The window goes there at once. Also right, top, bottom, a corner ("the top right corner"), a third ("the left third"), "center this window" and "fill the screen with Chrome". |
 | "Put Chrome on the left and Notes on the right" | Both windows go side by side. Cky opens an app that isn't open yet. |
 | "Copy the email address" | Cky copies it from the screen, even out of a picture or a paused video. Also a phone number, a link, a code ("copy the code"), or "copy the line that says Total". If it sees several, it lists them, and you say "the second one". It reads what is on the screen, so check look-alikes such as 0 and O. |
+| "Make this uppercase", "Turn this into a bullet list", "Sort these lines", "Count the words", "Google this" | It does that with the text you have selected. Only "Google this" sends it anywhere: to Google, as a search. "Undo that" takes a change back, and your clipboard stays as it was. |
 | "Copy the text on this page" | The text you can see goes to the clipboard, in paragraphs. "Copy everything on the screen" takes the menus too. |
 | "Set the volume to 30" | Exactly that. Also "full volume", "mute", "unmute" and "what's the volume?". |
 | "How much battery is left?" | It answers at once. |

@@ -1,9 +1,10 @@
 """Carries out steps, whether they came from a local command or from the model."""
 import re
+import sys
 import threading
 import time
 
-from . import arrange, computer, folders, rolling
+from . import arrange, computer, folders, rolling, selection
 from .eye import BAR, Eye
 from .hands import Hands, Stopped
 
@@ -44,6 +45,7 @@ class Runner:
                  on_step=lambda step: None):
         self.eye, self.hands, self.apps = eye, hands, apps
         self.before_click, self.on_step = before_click, on_step
+        self.selection = None  # works on selected text (selection.py)
         self.roll = None  # scrolling that goes on by itself
         self.by_model = 0  # how many times the model has acted
         self._approved_until = 0.0
@@ -142,6 +144,12 @@ class Runner:
             step["told"] = self.apps.close(step["target"], hands.wait)
         elif do == "hide":
             step["told"] = self.apps.hide(step["target"])
+        elif do == "selected":
+            if not self.selection:
+                raise ValueError("selected text can't be reached here")
+            if sys.platform != "darwin" and selection.TERMINAL.search(self.eye.scene.title):
+                raise ValueError("copying in a terminal could stop what runs there, so I left it alone")
+            step["told"] = self.selection.carry_out(step, self.apps and self.apps.open)
         elif do == "folder":
             step["told"] = folders.carry_out(step, hands.check)
         elif do == "arrange":

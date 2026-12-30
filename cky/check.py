@@ -373,13 +373,48 @@ def closed(name: str) -> str:
             told.append(f"{(time.perf_counter() - began) * 1000:.0f} ms")
         except Exception as e:
             told.append(f"{type(e).__name__}: {e}")
+    return "; ".join(told + ["it took too long"] * (not beside(work, app, 45)))
+
+
+def beside(work, app, seconds) -> bool:
+    """Runs this as the app itself would, on a thread of its own while the interface goes on. Whether it ended in time."""
     worker = threading.Thread(target=work, daemon=True)
     worker.start()
-    end = time.monotonic() + 45
-    while worker.is_alive() and time.monotonic() < end:  # as in the app itself, where the window's own loop runs meanwhile
+    end = time.monotonic() + seconds
+    while worker.is_alive() and time.monotonic() < end:
         app.processEvents()
         time.sleep(0.02)
-    return "; ".join(told + ["it took too long"] * worker.is_alive())
+    return not worker.is_alive()
+
+
+def reworded(runner, hands, window) -> str:
+    """Makes the text of the practice window's field uppercase, by way of the clipboard, and looks if that is as it was. Only on test machines."""
+    from PySide6.QtWidgets import QApplication
+
+    from . import commands
+    from .selection import Selection
+    from .ui import Borrowed
+    app, told = QApplication.instance() or QApplication([]), []
+    runner.selection, before = Selection(Borrowed(app.clipboard()), hands), app.clipboard().text()
+    app.clipboard().setText("kept")
+
+    def work():
+        try:
+            runner.run(commands.parse("select all", lambda name: None), from_user=True)
+            began = time.perf_counter()
+            steps = commands.parse("Make this uppercase", lambda name: None)
+            runner.run(steps, from_user=True)
+            window.expect("text", "ADA LÖVE 42🚀", timeout=4)
+            told.append(f"{steps[0]['told']} {(time.perf_counter() - began) * 1000:.0f} ms")
+            count = commands.parse("count the words in this", lambda name: None)
+            runner.run(commands.parse("select all", lambda name: None) + count, from_user=True)
+            told.append(count[0]["told"])
+        except Exception as e:
+            told.append(f"{type(e).__name__}: {e}")
+    ended = beside(work, app, 20)
+    told.append("the clipboard is as it was" if app.clipboard().text() == "kept" else "the clipboard is NOT as it was")
+    app.clipboard().setText(before)
+    return "; ".join(told + ["it took too long"] * (not ended))
 
 
 class Quiet:
@@ -489,6 +524,10 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
         r.run([{"do": "type", "text": "🚀"}])
         window.expect("text", "Ada LÖVE 42🚀")
         note(True, "typing an emoji")
+        if os.environ.get("CI") and threading.current_thread() is threading.main_thread():
+            step = "selected text"
+            lines.append(f"      selected text to uppercase: {reworded(r, hands, window)}")
+            print(lines[-1], flush=True)
         step = "a button"
         r.run([{"do": "click", "target": "Continue"}, {"do": "click", "target": "Confirm seats"},
                {"do": "wait_for", "target": "Seats confirmed", "seconds": 5}])

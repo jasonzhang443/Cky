@@ -2,6 +2,13 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.29.0
+- Select some text anywhere and say what to do with it, without Claude: "Make this uppercase", "Capitalize this", "Put this in quotes", "Turn this into a bullet list", "Sort these lines", "Remove the line breaks". "Undo that" takes it back.
+- "Count the words" counts the words and characters in it, and "Google this" searches for it. Before, "Google this" searched for the word "this".
+- What you had copied before, a picture too, is on the clipboard again afterwards.
+- In a terminal window on Windows and Linux Cky leaves the selection alone, because the keys for copying can stop a running program there.
+- The self-test changes selected text on test machines.
+
 ## 0.28.0
 - Emoji by name: "Type a heart emoji", "Insert three fire emojis". It works while dictating too: "Great job clapping hands emoji" is typed as "Great job 👏".
 - Signs by name: "Insert a check mark", "Type a degree sign", "Type an em dash".
