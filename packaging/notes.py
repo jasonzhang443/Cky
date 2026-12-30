@@ -36,7 +36,7 @@ def notes(version: str, folder: Path, report: str, changelog: str, signed: bool)
         rows.append(f"| {system} | `{name}` | {len(data) / 1e6:.0f} MB | `{sha256(data).hexdigest()}` |")
     known = open_points(report)
     if not signed:
-        known.append("- **After an update on a Mac, macOS may ask for the permissions again.** If Cky doesn't react, remove it from the lists in Privacy & Security and add it once more.")
+        known.append("- **After an update on a Mac, macOS will probably ask for the permissions again.** If Cky doesn't react, remove it from the lists in Privacy & Security and add it once more.")
     return "\n".join([
         "**Beta.** Cky for Mac and Windows, ready to install. No Python needed.", "",
         "| | Download | Size | SHA-256 |", "|---|---|---|---|", *rows, "",
