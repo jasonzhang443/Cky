@@ -33,6 +33,7 @@ box.addWidget(name)
 
 def button(text, then):
     b = QPushButton(text)
+    b.pressed.connect(lambda: say("pressed", text))  # a press through accessibility is a click only 100 ms later, in Qt
     b.clicked.connect(lambda: (say("clicked", text), then()))
     box.addWidget(b)
 

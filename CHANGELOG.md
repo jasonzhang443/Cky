@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.27.0
+- Find files by name, without Claude: "Find the file called budget", "Open the PDF called lease", "Open the folder called taxes". Cky looks on your desktop and in your documents, downloads, pictures, videos and music. If it finds several, it lists them, and you say "the second one". Programs, installers and archives are only shown in their folder.
+- The self-test now times a click up to the moment the button goes down. Before, it counted about 100 ms more on Windows and Macs, for which its own practice button stays down. So its numbers for "command to click" are lower than in earlier versions without Cky being faster.
+
 ## 0.26.0
 - Your folders, without Claude: "Open my downloads", "Open the documents folder", "Open the trash".
 - "Open my last download" opens the newest file in Downloads if it is a document, picture, sound or video. Anything else, such as a program or an archive, is only shown in its folder. "Show me my last download" always shows it there.

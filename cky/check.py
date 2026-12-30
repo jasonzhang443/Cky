@@ -327,12 +327,14 @@ def corrected(runner, hands, window, before: str) -> str:
                             ("Scratch that", "")):
             began = time.perf_counter()
             d._phrase(said, hands.stops)
+            if said.startswith("Change"):
+                sent = (time.perf_counter() - began) * 1000
             window.expect("text", before + there, timeout=4)
             if said.startswith("Change"):
                 took = (time.perf_counter() - began) * 1000
     finally:
         d.close()
-    return f"{took:.0f} ms to change a word"
+    return f"{took:.0f} ms to change a word, {sent:.0f} of them to send the keys"
 
 
 def closed(name: str) -> str:
@@ -520,15 +522,27 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             earlier = 2 if shown and "2" in shown[0].text else 1
         else:
             earlier = 0
-        clicks, looks, acts, reads, stood_in = [], [], [], [], 0
+        clicks, held, looks, acts, reads, stood_in = [], [], [], [], [], 0
+        founds, look_for = [], eye.wait_for
+
+        def timed(*args):
+            began = time.perf_counter()
+            try:
+                return look_for(*args)
+            finally:
+                founds.append((time.perf_counter() - began) * 1000)
         for times in eye.took.values():
             times.clear()
         for _ in range(12):
             if fence:
                 fence.spent = fence.acted = 0.0
             began = time.perf_counter()
+            eye.wait_for = timed
             r.run([{"do": "click", "target": "Flash"}])
-            clicks.append((window.expect("clicked", "Flash") - began) * 1000)
+            eye.wait_for = look_for
+            down = window.expect("pressed", "Flash")
+            clicks.append((down - began) * 1000)
+            held.append((window.expect("clicked", "Flash") - down) * 1000)
             if fence:
                 looks.append(fence.spent * 1000)
                 acts.append(fence.acted * 1000)
@@ -542,7 +556,8 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
                  f"borrowed {len(borrowed) - before} times")
         note(True, "command to click", f"{statistics.median(clicks):.0f} ms median, {max(clicks):.0f} ms worst")
         if fence:
-            lines.append(f"      of that, the test's own looks at what lies there took {statistics.median(looks):.0f} ms, and the click itself {statistics.median(acts):.0f} ms")
+            lines.append(f"      of that, the test's own looks at what lies there took {statistics.median(looks):.0f} ms, and the click itself {statistics.median(acts):.0f} ms, "
+                         f"after {statistics.median(founds):.0f} ms to find the button; the button was let go {statistics.median(held):.0f} ms after that")
             print(lines[-1], flush=True)
         note(True, "screen change to text read", f"{statistics.median(reads):.0f} ms median, {max(reads):.0f} ms worst")
         spent = ", ".join(f"{step} {statistics.median(list(t)) * 1000:.0f} ({max(list(t)) * 1000:.0f})" for step, t in eye.took.items() if t)

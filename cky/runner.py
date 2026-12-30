@@ -143,7 +143,7 @@ class Runner:
         elif do == "hide":
             step["told"] = self.apps.hide(step["target"])
         elif do == "folder":
-            step["told"] = folders.carry_out(step)
+            step["told"] = folders.carry_out(step, hands.check)
         elif do == "arrange":
             step["was"] = arrange.carry_out(step, hands, self.apps)
         elif do == "roll":
