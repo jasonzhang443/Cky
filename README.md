@@ -62,12 +62,31 @@ There's more: [undo by voice, the settings and every command](docs/guide.md).
 
 Cky is in **beta**. You need Windows 10 or 11 (64-bit), or a Mac with Apple silicon and macOS 14 or later.
 
+**1. Download Cky.**
+
+| Newest version | Then |
+| --- | --- |
+| [**Cky for Mac**](https://github.com/jasonzhang443/Cky/releases/latest/download/Cky-Mac.dmg) (about 420 MB) | Open the file and drag Cky to Applications. |
+| [**Cky for Windows**](https://github.com/jasonzhang443/Cky/releases/latest/download/Cky-Windows-Setup.exe) (about 370 MB) | Run the file. It asks nothing, and starts Cky when it's done. |
+
+**2. Open it.** Your computer warns you the first time, because Cky isn't signed with a paid certificate:
+
+- **Mac:** macOS says that it can't check Cky for malware. Click Done, open System Settings > Privacy & Security, scroll down and click **Open Anyway**.
+- **Windows:** SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**. Some workplaces block this.
+
+Only do this if you trust the source. The [release notes](https://github.com/jasonzhang443/Cky/releases/latest) say what's new and list the files' SHA-256 sums.
+
+<details>
+<summary>Start it from the source instead</summary>
+<br>
+
 **1. Download.** Choose [**Download ZIP**](https://github.com/jasonzhang443/Cky/archive/refs/heads/main.zip) and unzip it.
 
 **2. Open it.** The first start takes a few minutes, because it downloads what Cky needs.
 
 - **Windows:** Double-click `Start Cky.bat`. If Windows shows a blue warning, choose **More info**, then **Run anyway**.
 - **Mac:** Open Terminal, type `bash` and a space, drag `Start Cky.command` into the window and press Return.
+</details>
 
 **3. Follow the setup guide.** It opens by itself and takes you through [the permissions](#permissions-on-a-mac) and connecting Claude, one step at a time.
 
@@ -78,6 +97,8 @@ Cky is in **beta**. You need Windows 10 or 11 (64-bit), or a Mac with Apple sili
 ### Do I need Claude?
 
 Not for simple commands, dictation and your own phrases. For whole tasks and questions, connect Claude with your own [Anthropic API key](https://platform.claude.com/keys/api-keys). **Anthropic bills you for what you use.** Or [use your own Claude Code](addon/README.md) (experimental).
+
+To update Cky, download it again. On a Mac you'll probably have to allow its permissions again. To remove it, drag it to the Trash on a Mac or use Settings > Apps on Windows. The installers include Claude Code, unmodified, under [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance).
 
 ### Permissions on a Mac
 

@@ -8,7 +8,7 @@ Cky needs three permissions, all in **System Settings > Privacy & Security**:
 2. **Screen Recording,** to read your screen.
 3. **Permission to control other apps,** to click, to type and to notice the keys that stop it. Its place depends on your macOS version, as shown below.
 
-**Which app gets them?** When you start Cky from its source, macOS asks for **Terminal**, not for Cky. Then every command and script that you run in Terminal gets the same access. If you don't want that, wait for the Cky app, which is being tested now. With the app, give the access to Cky and not to Terminal.
+**Which app gets them?** When you start Cky from its source, macOS asks for **Terminal**, not for Cky. Then every command and script that you run in Terminal gets the same access. If you don't want that, use [the Cky app](https://github.com/jasonzhang443/Cky/releases/latest) and give the access to Cky, not to Terminal. After an update of the app you'll probably have to give it again.
 
 **macOS 27.3 or later.** The Accessibility page now lists only apps that Apple has approved as assistive technology, and Cky isn't one. Use the new page instead. If you allowed the app before you updated to 27.3, Apple says that it stays allowed.
 
