@@ -2,6 +2,11 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.24.0
+- Websites open by name, without Claude: "Open YouTube", "Go to Reddit". An installed app with the same name comes first.
+- Search in them the same way: "Search Amazon for headphones", "Look up Ada Lovelace on Wikipedia", "Open YouTube and search for lofi beats".
+- Google Maps: "Directions to the airport", "Walking directions from Central Park to Times Square", "Find coffee near me". And "Create a new Google Doc".
+
 ## 0.23.0
 - The time elsewhere, at once and without Claude: "What time is it in Tokyo?", "What's 3 PM London time here?", "What time is it in Sydney when it's 5 PM here?" and "Time difference between Paris and New York". It uses the computer's own time zones, so summer time is right and nothing is looked up online.
 - The self-test now also dictates a sentence into its practice window and corrects it by voice. On test machines, it also opens, hides and closes a text editor.

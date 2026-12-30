@@ -23,6 +23,8 @@ Open a web page and try these one at a time:
 | "Keep scrolling" | The page scrolls by itself. Say "faster", "slower" or "stop". Start gently with "scroll slowly". It ends at the end of the page, when you type, or when you ask for something else. |
 | "Go back" | The browser goes back. |
 | "Open Notepad" or "Open Notes" | The app opens. |
+| "Open YouTube", "Search Amazon for headphones", "Look up Ada Lovelace on Wikipedia" | The website opens in your browser, with the search done. It knows about 50 well-known sites. If an app with that name is installed, the app opens instead. |
+| "Directions to the airport", "Find coffee near me", "Create a new Google Doc" | It opens Google Maps with the way or the places, or a new file. You can add "walking" or "by train", and "from Central Park". |
 | "Close Chrome" or "Hide Slack" | The app closes or gets out of the way. An app with unsaved work can still ask you about it. "Undo that" brings it back. |
 | "Type hello from Cky" | It types into the front window. |
 | "Press Control B" (Command B on a Mac) | It presses the keys. |

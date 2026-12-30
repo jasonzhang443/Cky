@@ -7,7 +7,7 @@ import re
 import sys
 from urllib.parse import quote_plus
 
-from . import NAME, arrange
+from . import NAME, arrange, web
 
 # The app's name, Cky, and what speech recognition writes for it. Real words count only after "hey" or before a pause.
 CALLED = re.compile(r"^(?:(?:hey|ok|okay)[\s,]+(?:cky|c\.? ?k\.? ?y|sky|kai|kye|ski)|cky|c\.? ?k\.? ?y|sky(?=[,.!]))\b[\s,.!]*", re.I)
@@ -219,7 +219,7 @@ def _one(text: str, find_app, on_screen) -> list[dict] | None:
     if m := re.fullmatch(r"type[,:]?\s+(.+)", text, re.I | re.S):
         if not COMPOSING.match(m[1]):
             return [{"do": "type", "text": m[1].strip("\"“”")}]
-    return None
+    return web.steps(text, find_app)
 
 
 def parse(text: str, find_app, on_screen=lambda words: 0, more=lambda part: None) -> list[dict] | None:
@@ -234,6 +234,9 @@ def parse(text: str, find_app, on_screen=lambda words: 0, more=lambda part: None
             got = _one(part, find_app, on_screen) or arrange.said(plain(part), find_app) or more(part)
             if got is None and steps and steps[-1]["do"] in ("open", "close", "hide") and find_app(part):
                 got = [{"do": steps[-1]["do"], "target": part.strip(" .!?")}]  # "close Chrome and Slack"
+            if got is None and steps and (search := web.go_on(steps[-1], part)):
+                steps.pop()
+                got = search  # "open YouTube and search for lofi beats"
             if got is None:
                 # "type salt and pepper" is one command; a mixed sentence is for the model.
                 verb = re.match(r"type\b", text, re.I)
