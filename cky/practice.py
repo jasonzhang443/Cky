@@ -7,7 +7,7 @@ import base64
 import os
 import sys
 import time
-from PySide6.QtCore import QBuffer, Qt, QTimer
+from PySide6.QtCore import QBuffer, QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout, QWidget
 
 app = QApplication([])
@@ -26,6 +26,21 @@ def say(*event):
 
 name = QLineEdit(placeholderText="Full name")
 name.textChanged.connect(lambda t: say("text", t))
+name.selectionChanged.connect(lambda: say("selected", len(name.selectedText())))
+
+
+class Keys(QObject):
+    """Tells which keys arrive, for shortcuts that seem to do nothing."""
+
+    def eventFilter(self, to, event):
+        if event.type() in (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride) and to is name:
+            say("key", f"{event.type().name} {event.key():x} with {event.modifiers().value:x}")
+        return False
+
+
+keys = Keys()
+if "--keys" in sys.argv:
+    app.installEventFilter(keys)
 status = QLabel("Nothing yet")
 box.addWidget(QLabel("Travel booking form"))
 box.addWidget(name)

@@ -25,7 +25,7 @@ from .config import Settings, data_dir, host_app
 
 class Practice:
     def __init__(self, view: bool = False):
-        self.p = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "cky.practice", *(["--view"] if view else [])],
+        self.p = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "cky.practice", *(["--view"] if view else []), *(["--keys"] if os.environ.get("CI") else [])],
                                   stdout=subprocess.PIPE, encoding="utf-8")
         self.q, self.view = queue.Queue(), None
         threading.Thread(target=self._listen, daemon=True).start()
@@ -435,6 +435,79 @@ def reworded(runner, hands, window) -> str:
     return "; ".join(told + ["it took too long"] * (not ended))
 
 
+def shortcuts_on_a_mac(hands, window) -> list[str]:
+    """Sends Cmd+A in several ways, and tells what arrives in the practice window and in TextEdit. Only on test machines."""
+    import Quartz as Q
+    from ApplicationServices import AXUIElementCopyAttributeValue, AXUIElementCreateApplication
+
+    from .apps import Apps
+    from .mac_clipboard import MacClipboard
+    from .mac_input import MARK, Keyboard
+
+    def post(code, down, flags, source=None, tap=Q.kCGHIDEventTap):
+        event = Q.CGEventCreateKeyboardEvent(source, code, down)
+        Q.CGEventSetFlags(event, flags)
+        Q.CGEventSetIntegerValueField(event, Q.kCGEventSourceUserData, MARK)
+        Q.CGEventPost(tap, event)
+
+    def by_hand(cmd_key=True, pause=0.0, extra=0, **how):
+        cmd = Q.kCGEventFlagMaskCommand | extra
+        for code, down, flags in ((55, True, cmd), (0, True, cmd), (0, False, cmd), (55, False, 0)):
+            if code == 0 or cmd_key:
+                post(code, down, flags, **how)
+                time.sleep(pause)
+
+    def arrived(seconds=0.5):
+        time.sleep(seconds)
+        got = []
+        while not window.q.empty():
+            event = window.q.get()
+            if event[0] in ("key", "selected", "text"):
+                got.append(" ".join(event[:2]))
+        return ", ".join(got) or "nothing"
+
+    def selected(pid):
+        focused = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), "AXFocusedUIElement", None)[1]
+        text = AXUIElementCopyAttributeValue(focused, "AXSelectedText", None)[1] if focused else None
+        return "no field" if not focused else f"{len(text or '')} selected"
+    source = Q.CGEventSourceCreate(Q.kCGEventSourceStateHIDSystemState)
+    ways = {"as Cky does": lambda: hands.press("cmd+a"), "without the Cmd key itself": lambda: by_hand(cmd_key=False), "slowly": lambda: by_hand(pause=0.03),
+            "with the left Cmd bit": lambda: by_hand(extra=0x8), "from a source": lambda: by_hand(source=source), "to the session": lambda: by_hand(tap=Q.kCGSessionEventTap)}
+    out = []
+    arrived(0.1)
+    for name, way in ways.items():
+        try:
+            hands.press("right")
+            before = arrived(0.2)
+            way()
+            out.append(f"Cmd+A {name}: {arrived()}; {selected(window.pid)} (Right before it: {before})")
+        except Exception as e:
+            out.append(f"Cmd+A {name}: {type(e).__name__}: {e}")
+    apps, keys, board = Apps(), Keyboard(), MacClipboard()
+
+    def press(letter, code):
+        for key, down in ((55, True), (code, True), (code, False), (55, False)):
+            post(key, down, Q.kCGEventFlagMaskCommand if down or key != 55 else 0)
+        time.sleep(0.8)
+    try:
+        apps.open("TextEdit")
+        time.sleep(4)
+        app = apps._running("TextEdit")
+        press("n", 45)
+        for c in "hello":
+            keys.type(c)
+        time.sleep(0.5)
+        press("a", 0)
+        was = board.state()
+        press("c", 8)
+        out.append(f"TextEdit, {'in front' if app.isActive() else 'NOT in front'}: {selected(app.processIdentifier())}, clipboard {was}, then {board.state()} with {len(board.text())} characters")
+        app.forceTerminate()
+        time.sleep(1)
+    except Exception as e:
+        out.append(f"TextEdit: {type(e).__name__}: {e}")
+    return out
+
+
 class Quiet:
     """Stands in for the interface and records when the model finishes."""
 
@@ -546,6 +619,14 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             step = "selected text"
             lines.append(f"      selected text to uppercase: {reworded(r, hands, window)}")
             print(lines[-1], flush=True)
+            if sys.platform == "darwin":
+                from PySide6.QtWidgets import QApplication
+                tried = []
+                beside(lambda: tried.extend(shortcuts_on_a_mac(hands, window)), QApplication.instance(), 40)
+                for told in tried or ["looking at shortcuts took too long"]:
+                    lines.append(f"      {told}")
+                    print(lines[-1], flush=True)
+                r.run([{"do": "click", "target": "Full name"}])  # the practice window has the keyboard again
         step = "a button"
         r.run([{"do": "click", "target": "Continue"}, {"do": "click", "target": "Confirm seats"},
                {"do": "wait_for", "target": "Seats confirmed", "seconds": 5}])
