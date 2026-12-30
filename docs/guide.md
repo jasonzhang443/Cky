@@ -43,6 +43,8 @@ Open a web page and try these one at a time:
 | "Put Chrome on the left and Notes on the right" | Both windows go side by side. Cky opens an app that isn't open yet. |
 | "Copy the email address" | Cky copies it from the screen, even out of a picture or a paused video. Also a phone number, a link, a code ("copy the code"), or "copy the line that says Total". If it sees several, it lists them, and you say "the second one". It reads what is on the screen, so check look-alikes such as 0 and O. |
 | "Make this uppercase", "Turn this into a bullet list", "Sort these lines", "Count the words", "Google this" | It does that with the text you have selected. Only "Google this" sends it anywhere: to Google, as a search. "Undo that" takes a change back, and your clipboard stays as it was. |
+| "Start a stopwatch", "How long has it been?", "Stop the stopwatch" | It times you, and tells you the time. |
+| "Flip a coin", "Roll two dice", "Pick a number between 1 and 50", "Choose between pizza and sushi" | It picks for you. |
 | "Add up these numbers", "What's the average of these?", "Calculate this" | The same for selected numbers and sums. Dates, times and percentages are left out. "Type the answer" then writes the result where you are typing. |
 | "Read the selection to me", "Paste without formatting" | It reads the selected text out loud, or pastes only the words of what you copied. |
 | "Copy the text on this page" | The text you can see goes to the clipboard, in paragraphs. "Copy everything on the screen" takes the menus too. |

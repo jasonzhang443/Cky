@@ -25,7 +25,7 @@ from .config import Settings, data_dir, host_app
 
 class Practice:
     def __init__(self, view: bool = False):
-        self.p = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "cky.practice", *(["--view"] if view else []), *(["--keys"] if os.environ.get("CI") else [])],
+        self.p = subprocess.Popen([sys.executable, "-X", "utf8", "-m", "cky.practice", *(["--view"] if view else []), *(["--keys"] if os.environ.get("CI") and sys.platform == "darwin" else [])],
                                   stdout=subprocess.PIPE, encoding="utf-8")
         self.q, self.view = queue.Queue(), None
         threading.Thread(target=self._listen, daemon=True).start()
@@ -436,26 +436,22 @@ def reworded(runner, hands, window) -> str:
 
 
 def shortcuts_on_a_mac(hands, window) -> list[str]:
-    """Sends Cmd+A in several ways, and tells what arrives in the practice window and in TextEdit. Only on test machines."""
-    import Quartz as Q
-    from ApplicationServices import AXUIElementCopyAttributeValue, AXUIElementCreateApplication
+    """Tells which keys arrive in the practice window, and if Cmd+A and Cmd+C work in TextEdit. Only on test machines."""
+    import tempfile
+
+    from ApplicationServices import AXUIElementCopyAttributeValue, AXUIElementCreateApplication, AXUIElementCreateSystemWide, AXUIElementGetPid
 
     from .apps import Apps
     from .mac_clipboard import MacClipboard
-    from .mac_input import MARK, Keyboard
+    from .mac_input import Keyboard
 
-    def post(code, down, flags, source=None, tap=Q.kCGHIDEventTap):
-        event = Q.CGEventCreateKeyboardEvent(source, code, down)
-        Q.CGEventSetFlags(event, flags)
-        Q.CGEventSetIntegerValueField(event, Q.kCGEventSourceUserData, MARK)
-        Q.CGEventPost(tap, event)
+    def get(element, name):
+        return AXUIElementCopyAttributeValue(element, name, None)[1] if element is not None else None
 
-    def by_hand(cmd_key=True, pause=0.0, extra=0, **how):
-        cmd = Q.kCGEventFlagMaskCommand | extra
-        for code, down, flags in ((55, True, cmd), (0, True, cmd), (0, False, cmd), (55, False, 0)):
-            if code == 0 or cmd_key:
-                post(code, down, flags, **how)
-                time.sleep(pause)
+    def owner():
+        app = get(AXUIElementCreateSystemWide(), "AXFocusedApplication")
+        pid = AXUIElementGetPid(app, None)[1] if app is not None else None
+        return {window.pid: "the practice window", os.getpid(): "the self-test itself", None: "nobody"}.get(pid, f"process {pid}")
 
     def arrived(seconds=0.5):
         time.sleep(seconds)
@@ -465,44 +461,37 @@ def shortcuts_on_a_mac(hands, window) -> list[str]:
             if event[0] in ("key", "selected", "text"):
                 got.append(" ".join(event[:2]))
         return ", ".join(got) or "nothing"
-
-    def selected(pid):
-        focused = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), "AXFocusedUIElement", None)[1]
-        text = AXUIElementCopyAttributeValue(focused, "AXSelectedText", None)[1] if focused else None
-        return "no field" if not focused else f"{len(text or '')} selected"
-    source = Q.CGEventSourceCreate(Q.kCGEventSourceStateHIDSystemState)
-    ways = {"as Cky does": lambda: hands.press("cmd+a"), "without the Cmd key itself": lambda: by_hand(cmd_key=False), "slowly": lambda: by_hand(pause=0.03),
-            "with the left Cmd bit": lambda: by_hand(extra=0x8), "from a source": lambda: by_hand(source=source), "to the session": lambda: by_hand(tap=Q.kCGSessionEventTap)}
     out = []
     arrived(0.1)
-    for name, way in ways.items():
+    for keys in ("right", "cmd+a", "right"):
+        had = owner()
         try:
-            hands.press("right")
-            before = arrived(0.2)
-            way()
-            out.append(f"Cmd+A {name}: {arrived()}; {selected(window.pid)} (Right before it: {before})")
+            hands.press(keys)
+            out.append(f"keys, {keys}: {arrived()} (the keyboard was with {had}, then with {owner()})")
         except Exception as e:
-            out.append(f"Cmd+A {name}: {type(e).__name__}: {e}")
-    apps, keys, board = Apps(), Keyboard(), MacClipboard()
+            out.append(f"keys, {keys}: {type(e).__name__}: {e} (the keyboard was with {had})")
+    apps, keyboard, board = Apps(), Keyboard(), MacClipboard()
 
-    def press(letter, code):
-        for key, down in ((55, True), (code, True), (code, False), (55, False)):
-            post(key, down, Q.kCGEventFlagMaskCommand if down or key != 55 else 0)
+    def press(letter):
+        from pynput.keyboard import Key, KeyCode
+        for act, key in ((keyboard.press, Key.cmd), (keyboard.press, KeyCode.from_char(letter)), (keyboard.release, KeyCode.from_char(letter)), (keyboard.release, Key.cmd)):
+            act(key)
         time.sleep(0.8)
     try:
-        apps.open("TextEdit")
-        time.sleep(4)
-        app = apps._running("TextEdit")
-        press("n", 45)
-        for c in "hello":
-            keys.type(c)
-        time.sleep(0.5)
-        press("a", 0)
-        was = board.state()
-        press("c", 8)
-        out.append(f"TextEdit, {'in front' if app.isActive() else 'NOT in front'}: {selected(app.processIdentifier())}, clipboard {was}, then {board.state()} with {len(board.text())} characters")
-        app.forceTerminate()
-        time.sleep(1)
+        with tempfile.TemporaryDirectory() as place:
+            path = os.path.join(place, "keys.txt")
+            with open(path, "w") as f:
+                f.write("hello")
+            subprocess.run(["open", "-a", "TextEdit", path], check=True, timeout=10)
+            time.sleep(4)
+            app, was = apps._running("TextEdit"), board.state()
+            press("a")
+            marked = get(get(AXUIElementCreateApplication(app.processIdentifier()), "AXFocusedUIElement"), "AXSelectedText")
+            press("c")
+            out.append(f"TextEdit, the keyboard is with {owner()} (it is {app.processIdentifier()}): {len(marked or '')} of 5 selected, clipboard {was}, then "
+                       f"{board.state()} with {len(board.text())} characters")
+            app.forceTerminate()
+            time.sleep(1)
     except Exception as e:
         out.append(f"TextEdit: {type(e).__name__}: {e}")
     return out

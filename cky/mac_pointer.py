@@ -65,14 +65,20 @@ class Pointer:
     def focus(self):
         """Typing goes to the front app, so make that the one being worked in."""
         pid = self.app()
-        if pid is None or self.front() == pid:
+        if pid is None or self.front() == pid and not self._keys_come_to_us():
             return
         AS.AXUIElementSetAttributeValue(AS.AXUIElementCreateApplication(pid), "AXFrontmost", True)
         end = time.monotonic() + 0.6
-        while self.front() != pid and time.monotonic() < end:
+        while (self.front() != pid or self._keys_come_to_us()) and time.monotonic() < end:
             time.sleep(0.02)
-        if self.front() != pid:
+        if self.front() != pid or self._keys_come_to_us():
             raise ValueError("the app being worked in did not come to the front, so nothing was typed")
+
+    @classmethod
+    def _keys_come_to_us(cls) -> bool:
+        """front() looks past our own windows, so it can't tell when one of them has the keyboard."""
+        app = cls._get(AS.AXUIElementCreateSystemWide(), "AXFocusedApplication")
+        return app is not None and AS.AXUIElementGetPid(app, None)[1] == os.getpid()
 
     # What is at a point
     @staticmethod

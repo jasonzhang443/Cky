@@ -6,7 +6,7 @@ import time
 from datetime import date, datetime, timedelta
 from fractions import Fraction
 
-from . import clocks
+from . import chance, clocks
 from .commands import CALLED, FILLER
 from .numbers import number
 
@@ -199,6 +199,7 @@ class Quick:
 
     def __init__(self, now=datetime.now):
         self.now, self._last, self._at = now, None, 0.0
+        self.watch = chance.Stopwatch()
 
     @property
     def last(self) -> Fraction | None:
@@ -214,6 +215,10 @@ class Quick:
         low = re.sub(r"^(?:tell me|do you know|show me) (?=what|how)", "", low)
         if len(low) > 120:
             return None
+        words = re.sub(r"\s+", " ", text)  # as they were said, for "choose between Rome and Paris"
+        words = words[:1].lower() + words[1:]
+        if done := self.watch.said(low) or chance.said(figures(low), lambda n: self.keep(Fraction(n)), words):
+            return done
         return self._dates(low) or clocks.said(figures(low), self.now()) or self._units(low) or self.sums(low)
 
     def steps(self, text: str) -> list[dict] | None:

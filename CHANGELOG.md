@@ -2,6 +2,12 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.31.0
+- A stopwatch, without Claude: "Start a stopwatch", "How long has it been?", "Stop the stopwatch", "Resume the stopwatch".
+- Leave it to chance: "Flip a coin", "Roll two dice", "Pick a number between 1 and 50", "Choose between pizza, sushi and soup". "Type the answer" writes a number that came out.
+- Mac: before it presses keys or types, Cky now makes sure that its own windows don't have the keyboard. If it can't get the keyboard to your app, it types nothing and says so.
+- Known problem: "Make this uppercase" and other commands for selected text did not work in tests on a Mac with 0.30.1. The change above may fix that. It is not confirmed yet.
+
 ## 0.30.1
 - Mac: in 0.30.0, a test on a Mac found no selected text, so "Make this uppercase" and the like did nothing there. Cky now reads and writes the Mac's clipboard directly, which should fix this. Not confirmed on a Mac yet.
 - If it still fails, the self-test now says at which step.
