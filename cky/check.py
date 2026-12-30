@@ -436,14 +436,16 @@ def reworded(runner, hands, window) -> str:
 
 
 def shortcuts_on_a_mac(hands, window) -> list[str]:
-    """Tells which keys arrive in the practice window, and if Cmd+A and Cmd+C work in TextEdit. Only on test machines."""
+    """Tells which keys arrive in the practice window, and if selected text can be copied and changed in TextEdit. Only on test machines."""
     import tempfile
+    from types import SimpleNamespace
 
     from ApplicationServices import AXUIElementCopyAttributeValue, AXUIElementCreateApplication, AXUIElementCreateSystemWide, AXUIElementGetPid
 
     from .apps import Apps
     from .mac_clipboard import MacClipboard
     from .mac_input import Keyboard
+    from .selection import Selection
 
     def get(element, name):
         return AXUIElementCopyAttributeValue(element, name, None)[1] if element is not None else None
@@ -490,6 +492,10 @@ def shortcuts_on_a_mac(hands, window) -> list[str]:
             press("c")
             out.append(f"TextEdit, the keyboard is with {owner()} (it is {app.processIdentifier()}): {len(marked or '')} of 5 selected, clipboard {was}, then "
                        f"{board.state()} with {len(board.text())} characters")
+            step = {"do": "selected", "how": "upper"}
+            told = Selection(board, SimpleNamespace(press=lambda combo: press(combo[-1]), wait=time.sleep)).carry_out(step, None)
+            now = get(get(AXUIElementCreateApplication(app.processIdentifier()), "AXFocusedUIElement"), "AXValue")
+            out.append(f"TextEdit, selected text to uppercase: {told} hello became {now}")
             app.forceTerminate()
             time.sleep(1)
     except Exception as e:

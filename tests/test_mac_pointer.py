@@ -8,7 +8,7 @@ import pytest
 
 @pytest.fixture
 def pointer(monkeypatch):
-    has = SimpleNamespace(keyboard=os.getpid(), front=77, asked=[], obeys=True)
+    has = SimpleNamespace(keyboard=os.getpid(), front=77, asked=[], obeys=True, gave_way=[])
 
     def set_front(app, name, value):
         has.asked.append((app, name))
@@ -21,6 +21,7 @@ def pointer(monkeypatch):
     monkeypatch.setitem(sys.modules, "cky.mac_input", SimpleNamespace(MARK=1))
     monkeypatch.delitem(sys.modules, "cky.mac_pointer", raising=False)
     from cky.mac_pointer import Pointer
+    monkeypatch.setattr(Pointer, "_let_go", staticmethod(has.gave_way.append))
     monkeypatch.setattr(Pointer, "front", lambda self: has.front)
     p = Pointer()
     p.pid = p._front = 77
@@ -31,14 +32,22 @@ def pointer(monkeypatch):
 def test_takes_the_keyboard_from_our_own_window(pointer):
     p, has = pointer
     p.focus()
-    assert has.asked == [(77, "AXFrontmost")] and has.keyboard == 77
+    assert has.asked == [(77, "AXFrontmost")] and has.gave_way == [77] and has.keyboard == 77
 
 
 def test_leaves_an_app_alone_that_has_it(pointer):
     p, has = pointer
     has.keyboard = 77
     p.focus()
-    assert not has.asked
+    assert not has.asked and not has.gave_way
+
+
+def test_waits_until_the_app_has_it(pointer, monkeypatch):
+    p, has = pointer
+    owners = iter([os.getpid(), None, None, 77, 77, "left"])  # nobody has it while it changes
+    monkeypatch.setattr(type(p), "_keys_go_to", classmethod(lambda cls: next(owners)))
+    p.focus()
+    assert next(owners) == "left"
 
 
 def test_types_nothing_into_our_own_window(pointer):

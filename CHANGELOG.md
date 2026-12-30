@@ -2,6 +2,10 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.31.1
+- Mac: when one of Cky's own windows has the keyboard, Cky now gives way to your app first, as newer versions of macOS want it. In a test of 0.31.0 the check for this did not help.
+- Selecting all and copying with the shortcut keys worked in TextEdit on a test Mac (macOS 15). So the earlier failure seems to have been in the self-test's own window. Changing selected text is now tried in TextEdit too; that is not confirmed yet.
+
 ## 0.31.0
 - A stopwatch, without Claude: "Start a stopwatch", "How long has it been?", "Stop the stopwatch", "Resume the stopwatch".
 - Leave it to chance: "Flip a coin", "Roll two dice", "Pick a number between 1 and 50", "Choose between pizza, sushi and soup". "Type the answer" writes a number that came out.

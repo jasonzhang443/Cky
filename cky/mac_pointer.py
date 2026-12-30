@@ -65,20 +65,36 @@ class Pointer:
     def focus(self):
         """Typing goes to the front app, so make that the one being worked in."""
         pid = self.app()
-        if pid is None or self.front() == pid and not self._keys_come_to_us():
+        ours = self._keys_go_to() == os.getpid()  # front() looks past our own windows, so it can't tell
+        if pid is None or self.front() == pid and not ours:
             return
+        if ours:
+            self._let_go(pid)
         AS.AXUIElementSetAttributeValue(AS.AXUIElementCreateApplication(pid), "AXFrontmost", True)
         end = time.monotonic() + 0.6
-        while (self.front() != pid or self._keys_come_to_us()) and time.monotonic() < end:
+        while (self.front() != pid or ours and self._keys_go_to() != pid) and time.monotonic() < end:
             time.sleep(0.02)
-        if self.front() != pid or self._keys_come_to_us():
+        if self.front() != pid or ours and self._keys_go_to() == os.getpid():
             raise ValueError("the app being worked in did not come to the front, so nothing was typed")
 
     @classmethod
-    def _keys_come_to_us(cls) -> bool:
-        """front() looks past our own windows, so it can't tell when one of them has the keyboard."""
+    def _keys_go_to(cls) -> int | None:
+        """The app that has the keyboard, our own included. While that changes, there can be none."""
         app = cls._get(AS.AXUIElementCreateSystemWide(), "AXFocusedApplication")
-        return app is not None and AS.AXUIElementGetPid(app, None)[1] == os.getpid()
+        return AS.AXUIElementGetPid(app, None)[1] if app is not None else None
+
+    @staticmethod
+    def _let_go(pid: int):
+        """Newer Macs bring another app forward only when the one in front, here our own, gives way to it."""
+        from AppKit import NSApplication, NSRunningApplication
+        target, own = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid), NSApplication.sharedApplication()
+        if target is None:
+            return
+        if own.respondsToSelector_("yieldActivationToApplication:"):
+            own.performSelectorOnMainThread_withObject_waitUntilDone_("yieldActivationToApplication:", target, False)
+        own.performSelectorOnMainThread_withObject_waitUntilDone_("deactivate", None, False)
+        time.sleep(0.05)
+        target.activateWithOptions_(2)
 
     # What is at a point
     @staticmethod
