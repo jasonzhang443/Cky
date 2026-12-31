@@ -135,9 +135,15 @@ jobs:
               $i.Dispose()
             }
           }
-          $p = Start-Process "$env:LOCALAPPDATA\Programs\Cky\Cky.exe" -ArgumentList "-X utf8 -m cky.check --no-model" -Wait -PassThru -NoNewWindow -RedirectStandardOutput check.txt -RedirectStandardError check-errors.txt
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\Cky\Cky.exe" -ArgumentList "-X utf8 -m cky.check --no-model" -PassThru -NoNewWindow -RedirectStandardOutput check.txt -RedirectStandardError check-errors.txt
+          $null = $p.Handle # without this, the exit code is lost
+          # Not -Wait: that also waits for a browser the test opened
+          $ended = $p.WaitForExit(900000)
           Stop-Job $shots
           Get-Content check.txt, check-errors.txt
+          if (-not $ended) { "The self-test was still running after 15 minutes"; $p.Kill(); exit 1 }
+          Stop-Process -Name msedge, chrome, firefox -ErrorAction SilentlyContinue
+          if ($null -eq $p.ExitCode) { "The self-test gave no exit code"; exit 1 }
           exit $p.ExitCode
       - name: Start it
         if: ${{ !cancelled() }} # also when the self-test failed
