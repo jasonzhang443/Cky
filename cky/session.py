@@ -4,7 +4,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import commands, computer, rolling
+from . import commands, computer, rolling, selection
 from .dictation import HOW, Dictation, asks_to_start
 from .hands import Stopped
 
@@ -148,6 +148,12 @@ class Session:
                 return
         elif not self._awaiting:
             self.ui.status("Got it, adjusting…")
+        self._ask_claude(text)
+        if self._awaiting and said.split()[:1] and said.split()[0] in commands.CHANGES:
+            self.answer(False)  # after passing it on, so the model gets the refusal and the new words together
+
+    def _ask_claude(self, text: str, asked: int | None = None):
+        """asked: how often the person had said stop when this was said, if that was a while ago."""
         note, self._last = "", None  # after this, "again" means what the model did
         if self._did_locally:
             note = "(Already done for the user since your last turn: " + "; ".join(self._did_locally) + ")\n"
@@ -157,11 +163,10 @@ class Session:
             self.numbers.hide()
         if not self.is_busy:
             self._acts = self.runner.by_model
-            self.runner.begin(self.runner.hands.stops)
+            if not self.runner.begin(self.runner.hands.stops if asked is None else asked) and asked is not None:
+                return
             self.runner.clear_approval()
         self.brain.ask(note + text)
-        if self._awaiting and said.split()[:1] and said.split()[0] in commands.CHANGES:
-            self.answer(False)  # after passing it on, so the model gets the refusal and the new words together
 
     # Dictation
     def shut_down(self):
@@ -266,7 +271,8 @@ class Session:
             self.ui.said(text)
             self.ui.reply(done)
             return True
-        if self.timers and (done := self.timers.said(text)):
+        about = selection.steps(commands.FILLER.sub("", commands.CALLED.sub("", text.strip()))) or [{}]
+        if self.timers and about[0].get("how") != "remind" and (done := self.timers.said(text)):
             self.ui.said(text)
             self.ui.reply(done)
             return True
@@ -375,11 +381,15 @@ class Session:
         except Stopped:
             return
         except ValueError as e:
-            self.ui.failed(str(e))
-            return
+            if not (isinstance(e.__cause__, selection.Nothing) and steps[-1].get("how") == "list" and len(steps) == 1):
+                self.ui.failed(str(e))
+                return
+            steps = None  # "this" is something that is on the screen, which takes Claude's eyes
         finally:
             with self._lock:
                 self._local -= 1
+        if steps is None:
+            return self._ask_claude(text, asked)
         self._did_locally = [*self._did_locally[-9:], text]
         if commands.said_to_us(text) not in commands.BACK:
             self._can_take_back(steps)

@@ -81,6 +81,7 @@ def main() -> int:
     session.copying = Copying(eye.scene, Clipboard(app.clipboard()).put)
     runner.selection = Selection(borrowed(app), hands)
     runner.selection.quick = session.quick
+    runner.selection.lists = session.lists
     session.snippets = runner.selection.snippets = Snippets(data_dir() / "snippets.json")
     app.aboutToQuit.connect(runner.selection.settle)
     session.lookout = Lookout(eye.scene, session.spotted)
@@ -413,7 +414,7 @@ def main() -> int:
         bar.show_status(opening)
         opened = time.monotonic()
         first.start()
-        session.timers = session.timers or Timers(data_dir() / "timers.json", session.due)
+        session.timers = runner.selection.timers = session.timers or Timers(data_dir() / "timers.json", session.due)
         if settings.listen_at_start:
             voice.set_on(True)
 

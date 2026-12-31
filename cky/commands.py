@@ -113,6 +113,8 @@ def backwards(steps: list[dict]) -> list[dict] | None:
         return [{"do": "arrange", "place": s["place"], "back": s["was"]} for s in reversed(steps)]
     if len(steps) == 1 and steps[0].get("how") == "keep" and "was" in steps[0]:
         return [{"do": "selected", "how": "restore", "name": steps[0]["name"], "text": steps[0]["was"]}]
+    if len(steps) == 1 and steps[0].get("how") in ("list", "remind"):
+        return [{"do": "selected", "how": "take back", "what": steps[0]["how"]}] if steps[0].get("did") else None
     if all(s["do"] == "selected" and s.get("changed") for s in steps):
         return [{"do": "key", "keys": SHORTCUTS["undo"], "times": len(steps)}]
     if all(s["do"] in ("volume", "mute") and "was" in s for s in steps):

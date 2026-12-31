@@ -2,6 +2,12 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.33.0
+- Put selected text on a list: "Add this to my shopping list". Every line becomes one thing on it, without its bullet or number. If nothing is selected, Claude looks at what you mean.
+- "Remind me about this in an hour" and "Remind me tomorrow at 9 about this" set a reminder with the text you have selected. Before, the reminder was about the word "this".
+- "Undo that" takes both back.
+- Neither has been tried on a real Mac or PC yet. The self-test now also tries a saved text in TextEdit on test Macs.
+
 ## 0.32.0
 - Save texts that you use often: select one and say "Save this as my address". Then "Insert my address" pastes it wherever you are typing, with its line breaks. "Save what I copied as my signature" works too.
 - "What have I saved?" lists them, "What's my address?" shows one, and "Forget my address" removes it. They stay in a file on your computer, and Claude is not told what is in them. Passwords and card numbers are not kept.

@@ -438,6 +438,7 @@ def reworded(runner, hands, window) -> str:
 def shortcuts_on_a_mac(hands, window) -> list[str]:
     """Tells which keys arrive in the practice window, and if selected text can be copied and changed in TextEdit. Only on test machines."""
     import tempfile
+    from pathlib import Path
     from types import SimpleNamespace
 
     from ApplicationServices import AXUIElementCopyAttributeValue, AXUIElementCreateApplication, AXUIElementCreateSystemWide, AXUIElementGetPid
@@ -446,6 +447,7 @@ def shortcuts_on_a_mac(hands, window) -> list[str]:
     from .mac_clipboard import MacClipboard
     from .mac_input import Keyboard
     from .selection import Selection
+    from .snippets import Snippets
 
     def get(element, name):
         return AXUIElementCopyAttributeValue(element, name, None)[1] if element is not None else None
@@ -453,7 +455,18 @@ def shortcuts_on_a_mac(hands, window) -> list[str]:
     def owner():
         app = get(AXUIElementCreateSystemWide(), "AXFocusedApplication")
         pid = AXUIElementGetPid(app, None)[1] if app is not None else None
+        return named(pid)
+
+    def named(pid):
         return {window.pid: "the practice window", os.getpid(): "the self-test itself", None: "nobody"}.get(pid, f"process {pid}")
+
+    asked, ask = [], hands.pointer and hands.pointer._keys_go_to
+
+    def listened():  # what focus() is told, in order
+        asked.append(pid := ask())
+        return pid
+    if hands.pointer:
+        hands.pointer._keys_go_to = listened
 
     def arrived(seconds=0.5):
         time.sleep(seconds)
@@ -467,9 +480,11 @@ def shortcuts_on_a_mac(hands, window) -> list[str]:
     arrived(0.1)
     for keys in ("right", "cmd+a", "right"):
         had = owner()
+        asked.clear()
         try:
             hands.press(keys)
-            out.append(f"keys, {keys}: {arrived()} (the keyboard was with {had}, then with {owner()})")
+            out.append(f"keys, {keys}: {arrived()} (the keyboard was with {had}, then with {owner()}; focus() worked in {named(hands.pointer and hands.pointer.pid)} and heard: "
+                       f"{', '.join(named(p) for n, p in enumerate(asked) if not n or p != asked[n - 1]) or 'nothing'})")
         except Exception as e:
             out.append(f"keys, {keys}: {type(e).__name__}: {e} (the keyboard was with {had})")
     apps, keyboard, board = Apps(), Keyboard(), MacClipboard()
@@ -493,9 +508,21 @@ def shortcuts_on_a_mac(hands, window) -> list[str]:
             out.append(f"TextEdit, the keyboard is with {owner()} (it is {app.processIdentifier()}): {len(marked or '')} of 5 selected, clipboard {was}, then "
                        f"{board.state()} with {len(board.text())} characters")
             step = {"do": "selected", "how": "upper"}
-            told = Selection(board, SimpleNamespace(press=lambda combo: press(combo[-1]), wait=time.sleep)).carry_out(step, None)
-            now = get(get(AXUIElementCreateApplication(app.processIdentifier()), "AXFocusedUIElement"), "AXValue")
-            out.append(f"TextEdit, selected text to uppercase: {told} hello became {now}")
+            selection = Selection(board, SimpleNamespace(press=lambda combo: press(combo[-1]), wait=time.sleep))
+            told = selection.carry_out(step, None)
+
+            def written():
+                return get(get(AXUIElementCreateApplication(app.processIdentifier()), "AXFocusedUIElement"), "AXValue")
+            out.append(f"TextEdit, selected text to uppercase: {told} hello became {written()}")
+            selection.snippets = Snippets(Path(place) / "snippets.json")
+            press("a")
+            told = [selection.carry_out({"do": "selected", "how": "keep", "name": "word", "copied": False}, None)]
+            keyboard.type("x")
+            time.sleep(0.5)
+            typed = written()
+            told.append(selection.carry_out({"do": "selected", "how": "insert", "name": "word"}, None))
+            selection.finish()
+            out.append(f"TextEdit, a saved text: {' '.join(told)} {typed} became {written()}")
             app.forceTerminate()
             time.sleep(1)
     except Exception as e:

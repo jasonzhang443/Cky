@@ -103,8 +103,16 @@ class Lists:
             return f"On your {name} list: {', '.join(things)}." if things else f"There is nothing on your {name} list."
         return None
 
-    def _add(self, name: str, what: str) -> str:
-        parts = re.split(r",\s*(?:and\s+)?|\s+and\s+", what) if KNOWN.get(name, False) else [what]
+    def add(self, called: str, things: list[str]) -> str:
+        """Puts these on the list that is called this, such as "my shopping list"."""
+        self._changed = False
+        m = re.fullmatch(_LIST, called, re.I)
+        if not (name := m and self._name(m, begin=True)):
+            raise ValueError(f"I keep no list called “{called.removeprefix('my ').removesuffix(' list')}”. Say “make a list called …” first")
+        return self._add(name, things if len(things) > 1 else things[0])
+
+    def _add(self, name: str, what: str | list[str]) -> str:
+        parts = what if isinstance(what, list) else re.split(r",\s*(?:and\s+)?|\s+and\s+", what) if KNOWN.get(name, False) else [what]
         things, have = list(self.all.get(name, [])), {norm(t) for t in self.all.get(name, [])}
         new = []
         for part in (re.sub(r"^(?:some|a few|also) ", "", p.strip(), flags=re.I)[:self.LONGEST] for p in parts):

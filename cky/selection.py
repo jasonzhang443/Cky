@@ -33,12 +33,19 @@ ASKS = [(re.compile(p, re.I), how) for p, how in (
     (rf"(?:google|search(?: google| the web| online)? for|look up|search) {_IT}|look this up(?: on google| online)?", "google"))]
 # There ctrl+C stops the program that is running, unless text is selected. A Mac copies with cmd+C.
 TERMINAL = re.compile(r"\b(?:powershell|command prompt|cmd\.exe|terminal|windows subsystem|ubuntu|mingw64|konsole|xterm)\b", re.I)
+_WHEN = r"(?P<when>(?:in|at|by|tomorrow|today|tonight|next)\b.+)"
+TO_LIST = re.compile(rf"(?:add|put|write|note|save) {_IT}(?: down)? (?:to|on|onto|in) (?P<list>(?:my|our) (?P<name>[\w' -]+?) ?list)", re.I)
+REMIND = [re.compile(p, re.I) for p in (rf"remind me (?:about|of) {_IT} {_WHEN}", rf"remind me {_WHEN} (?:about|of) {_IT}")]
 WRONG_END = re.compile(r"^(?:[-*•‣◦]|\d+[.)])\s+")
 SMALL = {"a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "the", "to", "up", "via", "with"}
 
 
 def steps(text: str) -> list[dict] | None:
-    text = re.sub(r"\s+", " ", text.strip().rstrip(".!?").replace("’", "'"))
+    text = re.sub(r",? please$", "", re.sub(r"\s+", " ", text.strip().rstrip(".!?").replace("’", "'")), flags=re.I)
+    if m := TO_LIST.fullmatch(text):
+        return [{"do": "selected", "how": "list", "list": m["list"]}]
+    if m := next(filter(None, (p.fullmatch(text) for p in REMIND)), None):
+        return [{"do": "selected", "how": "remind", "when": m["when"]}]
     return next(([{"do": "selected", "how": how}] for pattern, how in ASKS if pattern.fullmatch(text)), None)
 
 
@@ -102,6 +109,10 @@ def numbers(text: str) -> list[Fraction]:
     return out
 
 
+class Nothing(ValueError):
+    """No text is selected."""
+
+
 class Selection:
     COPY_S, PASTE_S = 0.8, 0.4  # how long an app may take to copy, and to take what is pasted
 
@@ -109,6 +120,7 @@ class Selection:
         self.clipboard, self.hands = clipboard, hands  # with take(), give(text), and back(kept)
         self.quick = None                    # keeps a result, for "type the answer" (quick.py)
         self.read = None                     # reads a text out loud (reading.py)
+        self.lists = self.timers = None      # for "add this to my shopping list" and "remind me about this at 3" (lists.py, timers.py)
         self.snippets = None                 # texts that are kept under a name (snippets.py)
         self._lock, self._owed = threading.Lock(), None  # what belongs on the clipboard, and what is on it
         self._giving = None                  # the thread that gives it back
@@ -141,6 +153,8 @@ class Selection:
         """Does it, and gives what to tell."""
         from .quick import figures, shown  # here, as that needs commands.py, which needs this
         self.finish()
+        if step["how"] == "take back":
+            return self.lists.undo() if step["what"] == "list" else self.timers.said("cancel the last reminder")
         if step["how"] == "restore":
             return self.snippets.restore(step["name"], step["text"])
         if step["how"] == "insert":
@@ -166,10 +180,25 @@ class Selection:
             while not (text := self.clipboard.text()) and time.monotonic() < end:
                 self.hands.wait(0.02)
             if not text.strip():
-                raise ValueError("no text is selected. Select some, then say it again")
+                raise Nothing("no text is selected. Select some, then say it again")
             how = step["how"]
             if how == "keep":
                 return self.snippets.keep(step, text)
+            if how == "list":
+                things = [t for t in (" ".join(WRONG_END.sub("", r.strip()).split()) for r in text.splitlines()) if t]
+                if len(things) > 50:
+                    raise ValueError("that is too much for a list")
+                told = self.lists.add(step["list"], things)
+                step["did"] = self.lists.changed()
+                return told
+            if how == "remind":
+                words = " ".join(text.split())
+                words = words if len(words) <= 100 else words[:100].rsplit(" ", 1)[0] + "…"
+                told = self.timers.said(f"remind me {step['when']} to look at “{words}”")
+                if not told:
+                    raise ValueError(f"I don't know when “{step['when']}” is")
+                step["did"] = told.startswith("I'll remind")
+                return told
             if how == "count":
                 words, letters = len(re.findall(r"\S*\w\S*", text)), len(text.strip())
                 return f"{words:,} word{'' if words == 1 else 's'} and {letters:,} character{'' if letters == 1 else 's'}."
