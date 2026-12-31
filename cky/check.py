@@ -435,8 +435,9 @@ def reworded(runner, hands, window) -> str:
     return "; ".join(told + ["it took too long"] * (not ended))
 
 
-def shortcuts_on_a_mac(hands, window) -> list[str]:
-    """Tells which keys arrive in the practice window, and if selected text can be copied and changed in TextEdit. Only on test machines."""
+def shortcuts_on_a_mac(hands, window, board, out: list[str]):
+    """Tells which keys arrive in the practice window, and if selected text can be copied and changed in TextEdit. Only on test machines.
+    What it finds goes into out as it goes. The clipboard has to be made on the interface's thread, or giving it back waits for ever."""
     import tempfile
     from pathlib import Path
     from types import SimpleNamespace
@@ -444,7 +445,6 @@ def shortcuts_on_a_mac(hands, window) -> list[str]:
     from ApplicationServices import AXUIElementCopyAttributeValue, AXUIElementCreateApplication, AXUIElementCreateSystemWide, AXUIElementGetPid
 
     from .apps import Apps
-    from .mac_clipboard import MacClipboard
     from .mac_input import Keyboard
     from .selection import Selection
     from .snippets import Snippets
@@ -476,7 +476,6 @@ def shortcuts_on_a_mac(hands, window) -> list[str]:
             if event[0] in ("key", "selected", "text"):
                 got.append(" ".join(event[:2]))
         return ", ".join(got) or "nothing"
-    out = []
     arrived(0.1)
     for keys in ("right", "cmd+a", "right"):
         had = owner()
@@ -487,7 +486,7 @@ def shortcuts_on_a_mac(hands, window) -> list[str]:
                        f"{', '.join(named(p) for n, p in enumerate(asked) if not n or p != asked[n - 1]) or 'nothing'})")
         except Exception as e:
             out.append(f"keys, {keys}: {type(e).__name__}: {e} (the keyboard was with {had})")
-    apps, keyboard, board = Apps(), Keyboard(), MacClipboard()
+    apps, keyboard = Apps(), Keyboard()
 
     def press(letter):
         from pynput.keyboard import Key, KeyCode
@@ -516,18 +515,16 @@ def shortcuts_on_a_mac(hands, window) -> list[str]:
             out.append(f"TextEdit, selected text to uppercase: {told} hello became {written()}")
             selection.snippets = Snippets(Path(place) / "snippets.json")
             press("a")
-            told = [selection.carry_out({"do": "selected", "how": "keep", "name": "word", "copied": False}, None)]
+            told = selection.carry_out({"do": "selected", "how": "keep", "name": "word", "copied": False}, None)
+            out.append(f"TextEdit, saving the text: {told}")
             keyboard.type("x")
             time.sleep(0.5)
             typed = written()
-            told.append(selection.carry_out({"do": "selected", "how": "insert", "name": "word"}, None))
+            told = selection.carry_out({"do": "selected", "how": "insert", "name": "word"}, None)
             selection.finish()
-            out.append(f"TextEdit, a saved text: {' '.join(told)} {typed} became {written()}")
-            app.forceTerminate()
-            time.sleep(1)
+            out.append(f"TextEdit, a saved text: {told} {typed} became {written()}")
     except Exception as e:
         out.append(f"TextEdit: {type(e).__name__}: {e}")
-    return out
 
 
 class Quiet:
@@ -643,9 +640,16 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             print(lines[-1], flush=True)
             if sys.platform == "darwin":
                 from PySide6.QtWidgets import QApplication
-                tried = []
-                beside(lambda: tried.extend(shortcuts_on_a_mac(hands, window)), QApplication.instance(), 40)
-                for told in tried or ["looking at shortcuts took too long"]:
+
+                from .apps import Apps
+                from .mac_clipboard import MacClipboard
+                tried, board = [], MacClipboard()
+                if not beside(lambda: shortcuts_on_a_mac(hands, window, board, tried), QApplication.instance(), 40):
+                    tried.append("looking at shortcuts took too long, after the line above")
+                if left := Apps()._running("TextEdit"):  # it would cover the practice window
+                    left.forceTerminate()
+                    time.sleep(1)
+                for told in list(tried):
                     lines.append(f"      {told}")
                     print(lines[-1], flush=True)
                 r.run([{"do": "click", "target": "Full name"}])  # the practice window has the keyboard again
