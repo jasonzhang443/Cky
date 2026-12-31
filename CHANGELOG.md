@@ -2,6 +2,12 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.35.0
+- Reminders can come back: "Remind me every 30 minutes to stretch", "Remind me every weekday at 9 to plan my day", "Remind me to take out the trash every Monday and Thursday at 7 PM". "Stop reminding me to stretch" ends one. After the computer was asleep, you hear of a missed one once, not for every time.
+- Reminders on a day of the week: "Remind me on Friday at 10 to call Ada".
+- "Snooze" brings back a reminder or timer that just went off after 10 minutes. "Remind me again in an hour" and "Remind me again tomorrow at 9" work too.
+- Not heard on a real Mac or PC yet.
+
 ## 0.34.0
 - Claude can now rewrite the text you have selected. Select some and say "Fix the spelling", "Make this friendlier", "Make this shorter" or "Translate this into Spanish". The new words take the place of the old ones, and your clipboard stays as it was. "Undo that" brings the old ones back.
 - "Summarize this", "Explain this in simple words" and "What does this mean?" give Claude exactly the text you have selected. If nothing is selected, it looks at the screen as before.

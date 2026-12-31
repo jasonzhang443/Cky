@@ -450,7 +450,8 @@ def shortcuts_on_a_mac(hands, window, board, out: list[str]):
     from .snippets import Snippets
 
     def get(element, name):
-        return AXUIElementCopyAttributeValue(element, name, None)[1] if element is not None else None
+        error, value = AXUIElementCopyAttributeValue(element, name, None) if element is not None else (0, None)
+        return value if error == 0 else None
 
     def owner():
         app = get(AXUIElementCreateSystemWide(), "AXFocusedApplication")
@@ -462,12 +463,8 @@ def shortcuts_on_a_mac(hands, window, board, out: list[str]):
 
     asked, ask = [], hands.pointer and hands.pointer._keys_go_to
 
-    raw = []
-
-    def listened():  # what focus() is told, in order, and what the system says to the same question right after
+    def listened():  # what focus() is told, in order
         asked.append(pid := ask())
-        error, app = AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), "AXFocusedApplication", None)
-        raw.append(f"{error} {named(AXUIElementGetPid(app, None)[1] if app is not None else None)}")
         return pid
     if hands.pointer:
         hands.pointer._keys_go_to = listened
@@ -484,11 +481,10 @@ def shortcuts_on_a_mac(hands, window, board, out: list[str]):
     for keys in ("right", "cmd+a", "right"):
         had = owner()
         asked.clear()
-        raw.clear()
         try:
             hands.press(keys)
             out.append(f"keys, {keys}: {arrived()} (the keyboard was with {had}, then with {owner()}; focus() worked in {named(hands.pointer and hands.pointer.pid)} and heard: "
-                       f"{', '.join(named(p) for n, p in enumerate(asked) if not n or p != asked[n - 1]) or 'nothing'}; asked again: {', '.join(dict.fromkeys(raw))})")
+                       f"{', '.join(named(p) for n, p in enumerate(asked) if not n or p != asked[n - 1]) or 'nothing'})")
         except Exception as e:
             out.append(f"keys, {keys}: {type(e).__name__}: {e} (the keyboard was with {had})")
     apps, keyboard = Apps(), Keyboard()

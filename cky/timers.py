@@ -1,4 +1,5 @@
-"""Timers and reminders: "set a timer for 10 minutes", "remind me at 3 pm to call Ada". They run on this computer, without
+"""Timers and reminders: "set a timer for 10 minutes", "remind me at 3 pm to call Ada", "remind me every
+weekday at 9 to stretch". They run on this computer, without
 Claude, and are kept in a small file, so that they are still there after a restart."""
 import json
 import re
@@ -24,6 +25,23 @@ ASKS = [re.compile(p, re.I) for p in (
     rf"(?:remind|tell|alert) me in {FOR} {WHAT}", rf"remind me {WHAT} in {FOR}", rf"remind me in {FOR}", rf"wake me(?: up)? in {FOR}",
     rf"remind me {AT} {WHAT}", rf"remind me {WHAT} (?=at |tomorrow |today |tonight ){AT}",
     rf"remind me {AT}", rf"wake me(?: up)? {AT}")]
+DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_DAY = rf"(?:{'|'.join(DAYS)})s?"
+PARTS = {"morning": "in the morning", "afternoon": "in the afternoon", "evening": "in the evening", "night": "at night"}
+_OFTEN = rf"(?:every|each) (?P<often>(?:half(?: an)? |other )?(?:hour|minute)(?: and a half)?|{_ONE}(?:(?: and|, and)? {_ONE})*)"
+_ON = (rf"(?:(?:every|each)(?: single)? (?P<days>day|weekday|weekend|{'|'.join(PARTS)}|{_DAY}(?:(?:,| and|, and)(?: every)? {_DAY})*)"
+       rf"|(?P<plural>daily|(?:on )?(?:weekdays|weekends|(?:{'|'.join(DAYS)})s(?:(?:,| and|, and) (?:{'|'.join(DAYS)})s)*)))")
+_ASK = r"(?:remind me|wake me(?: up)?|(?:set |make )?(?:an |my |the )?alarm(?: for)?)"
+AGAIN = [re.compile(p, re.I) for p in (
+    rf"{_ASK} (?:{_OFTEN}|{_ON}(?: {AT})?)(?: {WHAT})?", rf"{_ASK} {AT} {_ON}(?: {WHAT})?",
+    rf"remind me {WHAT} (?=at ){AT} {_ON}", rf"remind me {WHAT} (?:{_OFTEN}|{_ON}(?: {AT})?)",
+    rf"(?:{_OFTEN}|{_ON}(?: {AT})?),? (?:please )?(?:remind|wake) me(?: up)?(?: {WHAT})?")]
+_THAT_DAY = rf"(?:on |this |next |this coming )?(?P<weekday>{'|'.join(DAYS)})"
+ON_DAY = [re.compile(p, re.I) for p in (
+    rf"{_ASK} {_THAT_DAY} {AT}(?: {WHAT})?", rf"{_ASK} {AT} (?:on )?{_THAT_DAY}(?: {WHAT})?",
+    rf"remind me {WHAT} {_THAT_DAY} {AT}", rf"remind me {WHAT} (?=at ){AT} {_THAT_DAY}")]
+SNOOZE = re.compile(rf"(?:snooze(?: (?:it|that|this|the (?:reminder|alarm|timer)))?|remind me(?: (?:of|about) (?:it|that|this))? again)(?: (?:for|in) {FOR}| (?=at |tomorrow |tonight ){AT})?", re.I)
+NO_MORE = re.compile(r"(?:stop|quit) (?:reminding|waking) me(?: up)?(?: (?:to|about|of|that) (?P<about>.+))?")
 LEFT = re.compile(r"(?:how (?:much time|long|many minutes)(?: is| are|'s)? (?:left|remaining|to go|do i have(?: left)?)(?: (?:on|for|in) (?:the|my) .*)?"
                   r"|(?:what|which)(?: are| is|'s)? (?:my |the )?(?:timers?|reminders?|alarms?)(?: (?:are |is )?(?:running|set|on|left|do i have))?"
                   r"|(?:show|list|tell)(?: me)? (?:my|the|all) (?:timers|reminders|alarms)|(?:do i have|are there) any (?:timers|reminders|alarms).*)")
@@ -74,6 +92,52 @@ def clock(m: dict, now: datetime) -> datetime | None:
     return at if day not in ("today",) or at.date() == now.date() else None
 
 
+def rule(m: dict, now: datetime) -> dict | str | None:
+    """How often something comes back: {"every": seconds}, or {"days": [0 for Monday, ...], "h": 9, "m": 0}. A text if a time is missing."""
+    if often := (m.get("often") or "").lower():
+        every = 1800 if often.startswith("half") else seconds(re.sub(r"^other ", "2 ", often) if not re.match(r"hour|minute", often) else f"1 {often}")
+        if not every:
+            return None
+        return {"every": every} if every >= 60 else "I can remind you once a minute at most."
+    said = (m.get("days") or m.get("plural") or "").lower().removeprefix("on ")
+    days = [n for n, day in enumerate(DAYS) if day in said] or list(range(5) if "weekday" in said else (5, 6) if "weekend" in said else range(7))
+    if not m.get("at"):
+        return f"At what time? Say it like “remind me {re.sub('|'.join(DAYS), lambda d: d[0].capitalize(), 'every ' + said if m.get('days') else said)} at 8 …”."
+    at = m["at"].lower()
+    if said in PARTS and re.fullmatch(r"(?:.* )?(?:\d{1,2}(?::\d\d)?|[a-z]+)(?: o'?clock)?", at) and at not in ("noon", "midnight"):
+        at += " " + PARTS[said]
+    found = clock({"day": "tomorrow ", "at": at, "later": ""}, now)
+    return found and {"days": days, "h": found.hour, "m": found.minute}
+
+
+def following(t: dict, now: datetime) -> datetime:
+    """When that is next."""
+    if "every" in t:
+        at = datetime.fromtimestamp(t.get("at", now.timestamp()))
+        return at + timedelta(seconds=t["every"] * max(1, (now - at).total_seconds() // t["every"] + 1))
+    at = now.replace(hour=t["h"], minute=t["m"], second=0, microsecond=0)
+    while at <= now or at.weekday() not in t["days"]:
+        at += timedelta(days=1)
+    return at
+
+
+def often(t: dict) -> str:
+    if "every" in t:
+        return "every " + ("90 minutes" if t["every"] == 5400 else re.sub(r"^1 (?=\w+$)", "", spoken(t["every"])))
+    days = [DAYS[n].capitalize() for n in t["days"]]
+    named = {5: "weekday", 7: "day"}.get(len(days)) if t["days"] in (list(range(5)), list(range(7))) else None
+    return f"every {named or ', '.join(days[:-1]) + ' and ' * (len(days) > 1) + days[-1]} at {t['h'] % 12 or 12}:{t['m']:02d} {'AM' if t['h'] < 12 else 'PM'}"
+
+
+def _repeats(t: dict) -> dict:
+    """The part of a kept reminder that says how often it comes, if that is in order."""
+    if "every" in t:
+        return {"every": max(60.0, float(t["every"]))}
+    if "days" in t and (days := sorted({int(d) for d in t["days"] if 0 <= int(d) < 7})):
+        return {"days": days, "h": int(t["h"]) % 24, "m": int(t["m"]) % 60}
+    return {}
+
+
 def spoken(s: float) -> str:
     """How long that is, in words, and no finer than anyone needs."""
     s = max(1, round(s))
@@ -85,7 +149,7 @@ def spoken(s: float) -> str:
 
 
 def shown(at: datetime, now: datetime) -> str:
-    day = "" if at.date() == now.date() else " tomorrow" if at.date() == now.date() + timedelta(days=1) else f" on {at:%A}"
+    day = "" if at.date() == now.date() else " tomorrow" if at.date() == now.date() + timedelta(days=1) else f" on {at:%A}" + (f", {at:%B} {at.day}" if (at.date() - now.date()).days > 6 else "")
     return f"{at.hour % 12 or 12}:{at.minute:02d} {'AM' if at.hour < 12 else 'PM'}{day}"
 
 
@@ -96,19 +160,21 @@ def _yours(what: str) -> str:
 
 class Timers:
     MOST, LONGEST_S = 30, 14 * 86400
+    SNOOZE_S, FRESH_S = 600, 1800  # how long a snooze is, and how long after it was told
 
     def __init__(self, path, tell, now=time.time):
         self.path, self.tell, self.now = path, tell, now  # tell(text) says it, or gives False when this is no time for it
         self._lock, self._wake = threading.Lock(), threading.Event()
         self._all: list[dict] = self._load()
         self._thread = None
+        self._told, self._told_at = None, 0.0  # the latest one that was told
         if self._all:
             self._start()
 
     def _load(self) -> list[dict]:
         try:
             read = json.loads(self.path.read_text("utf-8"))
-            return [{"at": float(t["at"]), "what": str(t["what"]), "kind": "timer" if t["kind"] == "timer" else "reminder"} for t in read][:self.MOST]
+            return [{"at": float(t["at"]), "what": str(t["what"]), "kind": "timer" if t["kind"] == "timer" else "reminder"} | _repeats(t) for t in read][:self.MOST]
         except (OSError, ValueError, KeyError, TypeError):
             return []
 
@@ -134,9 +200,24 @@ class Timers:
             return self._list(low)
         if m := END.fullmatch(low):
             return self._end(m)
-        now = datetime.fromtimestamp(self.now())
+        now, text = datetime.fromtimestamp(self.now()), re.sub(r"\s+", " ", text)
+        if m := NO_MORE.fullmatch(low):
+            return self._end({"kind": "reminder", "which": None, "about": m["about"], "all": None, "s": None, "no_more": True})
+        if (m := SNOOZE.fullmatch(text)) and self._told and self.now() - self._told_at < self.FRESH_S:
+            lasts = seconds(m["for"].lower()) if m["for"] else self.SNOOZE_S
+            at = clock({k: (v or "").lower() for k, v in m.groupdict().items()}, now) if m["at"] else lasts and now + timedelta(seconds=lasts)
+            return self._set(at, now, self._told["what"], self._told["kind"], not m["at"]) if at else None
+        if m := next(filter(None, (ask.fullmatch(text) for ask in AGAIN)), None):
+            repeats = rule(m.groupdict(), now)
+            if not isinstance(repeats, dict):
+                return repeats
+            return self._set(following(repeats, now), now, (m["what"] or "").strip(), "reminder", False, repeats)
+        if m := next(filter(None, (ask.fullmatch(text) for ask in ON_DAY)), None):
+            if found := clock({"day": "tomorrow ", "at": m["at"].lower(), "later": ""}, now):
+                at = following({"days": [DAYS.index(m["weekday"].lower())], "h": found.hour, "m": found.minute}, now)
+                return self._set(at, now, (m["what"] or "").strip(), "reminder", False)
         for ask in ASKS:
-            if m := ask.fullmatch(re.sub(r"\s+", " ", text)):
+            if m := ask.fullmatch(text):
                 parts = {k: v for k, v in m.groupdict().items() if v}
                 if "for" in parts:
                     lasts = seconds(parts["for"].lower())
@@ -148,16 +229,18 @@ class Timers:
                     return self._set(at, now, parts.get("what", "").strip(), kind, "for" in parts)
         return None
 
-    def _set(self, at: datetime, now: datetime, what: str, kind: str, lasts: bool) -> str:
+    def _set(self, at: datetime, now: datetime, what: str, kind: str, lasts: bool, repeats: dict | None = None) -> str:
         if (at - now).total_seconds() > self.LONGEST_S:
             return "I can remind you of things in the next two weeks. For later ones, a calendar is better."
         with self._lock:
             if len(self._all) >= self.MOST:
                 return f"I can keep {self.MOST} timers and reminders. Say “cancel all timers” to start over."
-            self._all.append({"at": at.timestamp(), "what": what, "kind": kind})
+            self._all.append({"at": at.timestamp(), "what": what, "kind": kind, **(repeats or {})})
             self._save()
             self._start()
         self._wake.set()
+        if repeats:
+            return f"I'll remind you{f' to {_yours(what)}' if what else ''} {often(repeats)}, first at {shown(at, now)}."
         length = spoken((at - now).total_seconds())
         if kind == "timer":
             return f"{'Timer' if not what else f'Timer for {what}'}: {length}, until {shown(at, now)}."
@@ -172,10 +255,11 @@ class Timers:
             mine = sorted(self._all, key=lambda t: t["at"])
         if not mine:
             return "No timers or reminders are set."
-        told = [f"{(name := self._name(t))[0].upper()}{name[1:]}: {spoken(t['at'] - now.timestamp())} left, until {shown(datetime.fromtimestamp(t['at']), now)}." for t in mine[:5]]
+        told = [f"{(name := self._name(t))[0].upper()}{name[1:]} {often(t)}, next at {shown(datetime.fromtimestamp(t['at']), now)}." if _repeats(t) else
+                f"{(name := self._name(t))[0].upper()}{name[1:]}: {spoken(t['at'] - now.timestamp())} left, until {shown(datetime.fromtimestamp(t['at']), now)}." for t in mine[:5]]
         return " ".join(told) + (f" And {len(mine) - 5} more." if len(mine) > 5 else "")
 
-    def _end(self, m: re.Match) -> str | None:
+    def _end(self, m: re.Match | dict) -> str | None:
         kind = "timer" if m["kind"] in ("timer", "countdown") else "reminder"
         words = (m["which"] or m["about"] or "").strip()
         with self._lock:
@@ -184,6 +268,8 @@ class Timers:
                 mine = [t for t in mine if words in t["what"].lower() or seconds(words) is not None and abs(t["at"] - self.now() - seconds(words)) < 60]
             if not mine:
                 return "No timer or reminder like that is set." if self._all or m["kind"] != "alarm" else None
+            if not words and self._told and "no_more" in (m if isinstance(m, dict) else ()):
+                mine = [t for t in mine if t["what"] == self._told["what"]] or mine  # the one that was just told
             gone = mine if m["all"] or m["s"] else [min(mine, key=lambda t: t["at"])] if words == "next" else mine[-1:]
             self._all = [t for t in self._all if not any(t is g for g in gone)]
             self._save()
@@ -206,7 +292,11 @@ class Timers:
                 time.sleep(0.5)
             else:
                 with self._lock:
-                    self._all = [t for t in self._all if not any(t is d for d in due)]
+                    self._told, self._told_at = due[-1], self.now()
+                    now = datetime.fromtimestamp(self.now())
+                    # One that comes back is told once, however often it was due while the computer slept.
+                    self._all = [{**t, "at": following(t, now).timestamp()} if _repeats(t) and any(t is d for d in due) else t
+                                 for t in self._all if _repeats(t) or not any(t is d for d in due)]
                     self._save()
 
     def _news(self, t: dict) -> str:

@@ -1,10 +1,11 @@
 """Timers and reminders: what is understood, when they are due, and that they outlast a restart."""
+import json
 import time
 from datetime import datetime
 
 import pytest
 
-from cky.timers import Timers, seconds
+from cky.timers import Timers, following, seconds
 from tests.test_speaker import s, until  # noqa: F401, s is a session
 
 NOON_ISH = datetime(2027, 3, 3, 14, 20).timestamp()  # a Wednesday, 2:20 in the afternoon
@@ -117,3 +118,70 @@ def test_a_session_sets_one_and_shows_the_bar_when_it_is_due(tmp_path, s):
     assert until(lambda: ("reply", "Time's up.") in s.ui.log) and ("appear",) in s.ui.log and ("beep",) in s.ui.log and not asked
     s.shut = True
     assert s.due("x") is False
+
+
+@pytest.mark.parametrize("words,answer", [
+    ("Remind me every 30 minutes to stretch.", "I'll remind you to stretch every 30 minutes, first at 2:50 PM."),
+    ("remind me to drink water every hour", "I'll remind you to drink water every hour, first at 3:20 PM."),
+    ("every hour and a half remind me to walk", "I'll remind you to walk every 90 minutes, first at 3:50 PM."),
+    ("remind me every other day to run", "I'll remind you to run every 2 days, first at 2:20 PM on Friday."),
+    ("remind me every other hour to stand up", "I'll remind you to stand up every 2 hours, first at 4:20 PM."),
+    ("remind me every weekday at 8:45 a.m. to join the call", "I'll remind you to join the call every weekday at 8:45 AM, first at 8:45 AM tomorrow."),
+    ("remind me to take my pills every day at 9", "I'll remind you to take your pills every day at 9:00 AM, first at 9:00 AM tomorrow."),
+    ("remind me to water the plants at 9 every evening", "I'll remind you to water the plants every day at 9:00 PM, first at 9:00 PM."),
+    ("remind me on Mondays and Thursdays at 7 pm to take out the trash", "I'll remind you to take out the trash every Monday and Thursday at 7:00 PM, first at 7:00 PM tomorrow."),
+    ("wake me up every weekend at 10", "I'll remind you every Saturday and Sunday at 10:00 AM, first at 10:00 AM on Saturday."),
+    ("remind me every Friday to check the report", "At what time? Say it like “remind me every Friday at 8 …”."),
+    ("remind me every 10 seconds to blink", "I can remind you once a minute at most."),
+    ("remind me on Friday at 10 to call Ada", "I'll remind you to call Ada at 10:00 AM on Friday."),
+    ("remind me to call Ada at 3 pm on Monday", "I'll remind you to call Ada at 3:00 PM on Monday."),
+    ("remind me next Wednesday at 9 to vote", "I'll remind you to vote at 9:00 AM on Wednesday, March 10.")])
+def test_what_comes_back_and_other_days(timers, words, answer):
+    assert timers.said(words) == answer
+
+
+@pytest.mark.parametrize("words", ["remind me every time I open Chrome", "remind me to call everyone on Monday", "snooze", "snooze the alarm app"])
+def test_what_is_no_rule(timers, words):
+    assert timers.said(words) is None
+
+
+def test_a_repeating_one_comes_back_until_it_is_ended(tmp_path):
+    clock, told = [NOON_ISH], []
+    t = Timers(tmp_path / "t.json", lambda text: told.append(text), lambda: clock[0])
+    t.said("remind me every 30 minutes to stretch")
+    clock[0] += 1801
+    assert until(lambda: told and t._all[0]["at"] == NOON_ISH + 3600)
+    assert told == ["Reminder: stretch."]
+    clock[0] = NOON_ISH + 5 * 3600 + 60  # the computer slept
+    assert until(lambda: len(told) == 2 and t._all[0]["at"] > clock[0])
+    assert "was due at 3:20 PM" in told[1] and t._all[0]["at"] == NOON_ISH + 5.5 * 3600
+    assert t.said("what are my reminders") == "Reminder to stretch every 30 minutes, next at 7:50 PM."
+    again = Timers(tmp_path / "t.json", lambda text: False, lambda: clock[0])
+    assert again._all == t._all and again._all[0]["every"] == 1800
+    assert t.said("stop reminding me to stretch") == "I cancelled the reminder to stretch." and not t._all
+
+
+def test_weekdays_skip_the_weekend(timers):
+    timers.said("remind me every weekday at 9 to plan")
+    friday = datetime(2027, 3, 5, 9, 0, 1)
+    assert following(timers._all[0], friday) == datetime(2027, 3, 8, 9)
+
+
+def test_snooze(tmp_path):
+    clock, told = [NOON_ISH], []
+    t = Timers(tmp_path / "t.json", lambda text: told.append(text), lambda: clock[0])
+    t.said("remind me in 5 minutes to call my mother")
+    clock[0] += 300
+    assert until(lambda: told and not t._all)
+    assert t.said("Snooze.") == "I'll remind you to call your mother in 10 minutes, at 2:35 PM."
+    assert t.said("remind me again in an hour") == "I'll remind you to call your mother in 1 hour, at 3:25 PM."
+    assert t.said("remind me again tomorrow at 9") == "I'll remind you to call your mother at 9:00 AM tomorrow."
+    clock[0] += Timers.FRESH_S + 1
+    assert t.said("snooze") is None
+
+
+@pytest.mark.parametrize("kept", [{"every": "often"}, {"days": [9]}, {"every": 0}, {"days": "x", "h": 1, "m": 1}])
+def test_a_damaged_file_does_no_harm(tmp_path, kept):
+    (tmp_path / "t.json").write_text(json.dumps([{"at": NOON_ISH + 9e5, "what": "x", "kind": "reminder", **kept}]))
+    for t in Timers(tmp_path / "t.json", lambda text: False, lambda: NOON_ISH)._all:
+        assert t.get("every", 60) >= 60 and not t.get("days")

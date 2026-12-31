@@ -33,7 +33,7 @@ ASKS = [(re.compile(p, re.I), how) for p, how in (
     (rf"(?:google|search(?: google| the web| online)? for|look up|search) {_IT}|look this up(?: on google| online)?", "google"))]
 # There ctrl+C stops the program that is running, unless text is selected. A Mac copies with cmd+C.
 TERMINAL = re.compile(r"\b(?:powershell|command prompt|cmd\.exe|terminal|windows subsystem|ubuntu|mingw64|konsole|xterm)\b", re.I)
-_WHEN = r"(?P<when>(?:in|at|by|tomorrow|today|tonight|next)\b.+)"
+_WHEN = r"(?P<when>(?:in|at|by|on|tomorrow|today|tonight|next|every|daily)\b.+)"
 TO_LIST = re.compile(rf"(?:add|put|write|note|save) {_IT}(?: down)? (?:to|on|onto|in) (?P<list>(?:my|our) (?P<name>[\w' -]+?) ?list)", re.I)
 REMIND = [re.compile(p, re.I) for p in (rf"remind me (?:about|of) {_IT} {_WHEN}", rf"remind me {_WHEN} (?:about|of) {_IT}")]
 # What takes a mind of its own goes to Claude, together with the selected text.
