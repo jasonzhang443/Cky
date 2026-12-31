@@ -89,7 +89,7 @@ def test_a_request_from_start_to_end(pair):
     assert "Be quick." in pair.first["result"]["instructions"] and pair.changes == [True]
     pair.say("tools/list", id=2)
     tools = {t["name"]: t["inputSchema"] for t in pair.hear()["result"]["tools"]}
-    assert set(tools) == {"act", "look", "draw", "restyle", "ask_approval", "done"}
+    assert set(tools) == {"act", "replace", "look", "draw", "restyle", "ask_approval", "done"}
     assert all("request" in t["required"] for t in tools.values())
     pair.events.notes = lambda: "my sister is called Mia"
     pair.brain.ask("save it")

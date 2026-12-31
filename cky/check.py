@@ -462,8 +462,12 @@ def shortcuts_on_a_mac(hands, window, board, out: list[str]):
 
     asked, ask = [], hands.pointer and hands.pointer._keys_go_to
 
-    def listened():  # what focus() is told, in order
+    raw = []
+
+    def listened():  # what focus() is told, in order, and what the system says to the same question right after
         asked.append(pid := ask())
+        error, app = AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), "AXFocusedApplication", None)
+        raw.append(f"{error} {named(AXUIElementGetPid(app, None)[1] if app is not None else None)}")
         return pid
     if hands.pointer:
         hands.pointer._keys_go_to = listened
@@ -480,10 +484,11 @@ def shortcuts_on_a_mac(hands, window, board, out: list[str]):
     for keys in ("right", "cmd+a", "right"):
         had = owner()
         asked.clear()
+        raw.clear()
         try:
             hands.press(keys)
             out.append(f"keys, {keys}: {arrived()} (the keyboard was with {had}, then with {owner()}; focus() worked in {named(hands.pointer and hands.pointer.pid)} and heard: "
-                       f"{', '.join(named(p) for n, p in enumerate(asked) if not n or p != asked[n - 1]) or 'nothing'})")
+                       f"{', '.join(named(p) for n, p in enumerate(asked) if not n or p != asked[n - 1]) or 'nothing'}; asked again: {', '.join(dict.fromkeys(raw))})")
         except Exception as e:
             out.append(f"keys, {keys}: {type(e).__name__}: {e} (the keyboard was with {had})")
     apps, keyboard = Apps(), Keyboard()
@@ -523,6 +528,11 @@ def shortcuts_on_a_mac(hands, window, board, out: list[str]):
             told = selection.carry_out({"do": "selected", "how": "insert", "name": "word"}, None)
             selection.finish()
             out.append(f"TextEdit, a saved text: {told} {typed} became {written()}")
+            press("a")
+            selection.carry_out(step := {"do": "selected", "how": "words"}, None)
+            told = selection.carry_out({"do": "selected", "how": "replace", "was": step["chosen"], "text": "Hello, all."}, None)
+            selection.finish()
+            out.append(f"TextEdit, new words for the selected text: {told} {step['chosen']} became {written()}")
     except Exception as e:
         out.append(f"TextEdit: {type(e).__name__}: {e}")
 

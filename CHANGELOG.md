@@ -2,6 +2,12 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.34.0
+- Claude can now rewrite the text you have selected. Select some and say "Fix the spelling", "Make this friendlier", "Make this shorter" or "Translate this into Spanish". The new words take the place of the old ones, and your clipboard stays as it was. "Undo that" brings the old ones back.
+- "Summarize this", "Explain this in simple words" and "What does this mean?" give Claude exactly the text you have selected. If nothing is selected, it looks at the screen as before.
+- If you select something else while Claude is writing, nothing gets replaced. The new text goes to your clipboard.
+- Tested with a stand-in for Claude. Not tried with the real Claude, or on a real Mac or PC, yet.
+
 ## 0.33.1
 - Put selected text on a list: "Add this to my shopping list". Every line becomes one thing on it, without its bullet or number. If nothing is selected, Claude looks at what you mean.
 - "Remind me about this in an hour" and "Remind me tomorrow at 9 about this" set a reminder with the text you have selected. Before, the reminder was about the word "this".

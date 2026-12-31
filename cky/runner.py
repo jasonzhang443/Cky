@@ -48,6 +48,8 @@ class Runner:
         self.selection = None  # works on selected text (selection.py)
         self.roll = None  # scrolling that goes on by itself
         self.by_model = 0  # how many times the model has acted
+        self.chosen = ""  # the selected text that it is asked about
+        self.replaced = None  # its latest act, if that put new words in place of the selected ones
         self._approved_until = 0.0
         self._lock = threading.Lock()
 
@@ -77,6 +79,8 @@ class Runner:
             if self.hands.shut or not self.hands.stoppable() or asked is not None and asked != self.hands.stops:
                 raise Stopped
             self.by_model += not from_user
+            if not from_user:
+                self.replaced = steps if isinstance(steps, list) and steps[0].get("how") == "replace" else None
             self.eye.before_act()
             try:
                 for i, step in enumerate(steps, 1):

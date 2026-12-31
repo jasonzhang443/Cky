@@ -46,6 +46,7 @@ Open a web page and try these one at a time:
 | "Start a stopwatch", "How long has it been?", "Stop the stopwatch" | It times you, and tells you the time. |
 | "Flip a coin", "Roll two dice", "Pick a number between 1 and 50", "Choose between pizza and sushi" | It picks for you. |
 | "Save this as my address", then "Insert my address" | It keeps the text you have selected and pastes it wherever you are typing. "What have I saved?" lists these texts, and "forget my address" removes one. They stay on your computer. |
+| "Fix the spelling", "Make this friendlier", "Translate this into Spanish", "Summarize this" | Claude works on the text you have selected. New words take the place of the old ones, and "undo that" brings those back. If you have clicked somewhere else meanwhile, the new text waits on your clipboard. |
 | "Add this to my shopping list", "Remind me about this in an hour" | The text you have selected goes on the list, one thing for each line, or into the reminder. |
 | "Add up these numbers", "What's the average of these?", "Calculate this" | The same for selected numbers and sums. Dates, times and percentages are left out. "Type the answer" then writes the result where you are typing. |
 | "Read the selection to me", "Paste without formatting" | It reads the selected text out loud, or pastes only the words of what you copied. |

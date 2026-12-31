@@ -130,6 +130,8 @@ class Session:
                 picked = picked or kept(text) or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None) or computer.steps(text) or rolling.steps(text)
                 steps = picked or self._last if picked or said in commands.AGAIN else commands.parse(text, self.runner.apps.find,
                                                                                   lambda words: len(self.runner.eye.scene.matches(words)), lambda part: computer.steps(part) or kept(part))
+            if steps and any(s.get("how") == "words" for s in steps[:-1]):
+                steps = None  # there is more to do once Claude has done its part, so it does all of it
             if not steps and self.numbers:
                 steps = self.numbers.choose(text)
                 if isinstance(steps, str):  # it has put numbers on what could be meant
@@ -152,8 +154,8 @@ class Session:
         if self._awaiting and said.split()[:1] and said.split()[0] in commands.CHANGES:
             self.answer(False)  # after passing it on, so the model gets the refusal and the new words together
 
-    def _ask_claude(self, text: str, asked: int | None = None):
-        """asked: how often the person had said stop when this was said, if that was a while ago."""
+    def _ask_claude(self, text: str, asked: int | None = None, chosen: str = ""):
+        """asked: how often the person had said stop when this was said, if that was a while ago. chosen: the selected text it is about."""
         note, self._last = "", None  # after this, "again" means what the model did
         if self._did_locally:
             note = "(Already done for the user since your last turn: " + "; ".join(self._did_locally) + ")\n"
@@ -166,7 +168,9 @@ class Session:
             if not self.runner.begin(self.runner.hands.stops if asked is None else asked) and asked is not None:
                 return
             self.runner.clear_approval()
-        self.brain.ask(note + text)
+        if chosen or not self.is_busy:
+            self.runner.chosen = chosen
+        self.brain.ask(note + text + (selection.for_claude(chosen) if chosen else ""))
 
     # Dictation
     def shut_down(self):
@@ -381,7 +385,7 @@ class Session:
         except Stopped:
             return
         except ValueError as e:
-            if not (isinstance(e.__cause__, selection.Nothing) and steps[-1].get("how") == "list" and len(steps) == 1):
+            if not (isinstance(e.__cause__, selection.Nothing) and steps[-1].get("how") in ("list", "words") and len(steps) == 1):
                 self.ui.failed(str(e))
                 return
             steps = None  # "this" is something that is on the screen, which takes Claude's eyes
@@ -390,6 +394,8 @@ class Session:
                 self._local -= 1
         if steps is None:
             return self._ask_claude(text, asked)
+        if chosen := steps[-1].get("chosen"):
+            return self._ask_claude(text, asked, chosen)
         self._did_locally = [*self._did_locally[-9:], text]
         if commands.said_to_us(text) not in commands.BACK:
             self._can_take_back(steps)
@@ -467,7 +473,8 @@ class Session:
         if on:
             return self.hush()
         if self.runner.by_model != self._acts:
-            self._can_take_back("model")
+            swapped = self.runner.by_model == self._acts + 1 and self.runner.replaced
+            self._can_take_back(swapped if swapped and swapped[0].get("changed") else "model")
         with self._lock:
             self._stopping, text, self._after_stop = False, self._after_stop, ""
         if text:

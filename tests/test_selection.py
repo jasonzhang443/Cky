@@ -25,7 +25,7 @@ def test_understands(words, how):
     assert phrases.run(words) == [{"do": "selected", "how": how}]
 
 
-@pytest.mark.parametrize("words", ["make this better", "make this shorter", "google it", "search the web for them", "sort this table by price", "sort this out",
+@pytest.mark.parametrize("words", ["make this better", "google it", "search the web for them", "sort this table by price", "sort this out",
                                    "make this bigger", "count the emails", "make it uppercase", "number this house", "solve this puzzle", "add these to the cart", "calculate this month's rent"])
 def test_leaves_the_rest_to_claude(words):
     assert phrases.run(words) is None

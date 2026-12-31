@@ -11,11 +11,11 @@ if [ ! -x "$uv" ]; then
   echo "Cky needs uv, a small tool that sets up Python for it. Installing it from astral.sh..."
   curl -LsSf https://astral.sh/uv/install.sh | sh || fail
 fi
-if [ ! -f .venv/ready-0.33.1 ]; then
+if [ ! -f .venv/ready-0.34.0 ]; then
   echo "First start: downloading what Cky needs. This can take a few minutes."
   "$uv" venv --quiet --allow-existing --python 3.12 .venv || fail
   "$uv" pip install --python .venv/bin/python -r requirements-mac.txt || fail
-  touch .venv/ready-0.33.1
+  touch .venv/ready-0.34.0
 fi
 echo "Keep this window open while you use Cky."
 exec .venv/bin/python -m $module

@@ -124,7 +124,7 @@ def test_whole_loop_sends_text_and_no_pictures(rig):
     assert '"type": "image"' not in sent and "base64" not in sent
     assert "Row number 3 in the list" in sent and "Changed 1 times" in last(Api.seen[-1])
     names = {t["name"] for t in Api.seen[0]["tools"]}
-    assert names == {f"mcp__pc__{n}" for n in ("act", "look", "see", "draw", "restyle", "ask_approval")}
+    assert names == {f"mcp__pc__{n}" for n in ("act", "replace", "look", "see", "draw", "restyle", "ask_approval")}
     print("stages", stages.ms, "round trip", Api.times[1] - Api.times[0])
 
 
@@ -309,3 +309,25 @@ def test_pictures_reach_the_model(rig):
         b.sight.on = True
         gallery.kill()
         gallery.wait()
+
+
+def test_new_words_for_the_selected_text_end_the_turn(rig):
+    b, _, quiet, _ = rig
+    ran = []
+
+    def carry_out(step, _):
+        ran.append(step)
+        step["changed"] = step["was"] == "helo"
+        return "On the clipboard."
+    b.runner.selection = type("Selection", (), {"carry_out": staticmethod(carry_out)})()
+    acts, b.runner.chosen = b.runner.by_model, "helo"
+    ask(rig, "fix the spelling", lambda body: ("replace", {"text": "hello", "say": "One typo is gone."}))
+    assert quiet.text == "One typo is gone." and len(Api.seen) == 1 and b.runner.by_model == acts + 1
+    assert ran == [{"do": "selected", "how": "replace", "was": "helo", "text": "hello", "changed": True, "told": "On the clipboard."}] and b.runner.replaced == ran
+    b.runner.chosen = "gone"
+    ask(rig, "fix the spelling", lambda body: ("replace", {"text": "hello", "say": "One typo is gone."}))
+    assert quiet.text == "On the clipboard."
+    replies = iter([("replace", {"text": "hello", "say": "x"}), ("text", "Nothing is selected.")])
+    ask(rig, "fix the spelling", lambda body: next(replies))  # not selected for this request
+    assert "no selected text" in last(Api.seen[1]) and len(ran) == 2
+    b.runner.selection = None

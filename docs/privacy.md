@@ -1,6 +1,7 @@
 # Privacy
 
 - The text on the display that has your front window is sent to Claude with each request that goes to Claude. Close anything private first.
+- When you ask Claude to rewrite, translate or explain what you have selected, it gets all of the selected text, also the part you have to scroll to.
 - **Pictures go to Claude only if you say yes.** Cky asks once, before the first one. Then, while Claude works on a request, it gets pictures of the photos, charts, drawings, video and moving things on that display when they are new or change. It can also ask for any other part, or the whole display, and watch for up to 10 seconds. Outside a request, nothing is sent.
 - A small eye stands on the bar for as long as Claude can get pictures. It doesn't show which part is sent. Click it to turn them off.
 - **To turn pictures off,** say "stop looking at my screen", or use the switch under Claude in the settings. Claude then gets text only.
