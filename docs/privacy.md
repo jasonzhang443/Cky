@@ -9,5 +9,6 @@
 - Sound never leaves your computer.
 - Cky saves no pictures and no conversations. It keeps a log of how long things took, and what you taught it. Anthropic handles what is sent to Claude under [its own terms](https://code.claude.com/docs/en/data-usage).
 - **Texts you save by name**, such as your address, stay in a file on your computer (`snippets.json` in Cky's folder), unprotected like any other file of yours. Claude is not given that file. If a saved text is on the screen while Claude works, it sees it like everything else there.
+- **Notes you take by voice** stay in a file on your computer too (`notes.json` in Cky's folder), just as unprotected. Claude is not given them, but sees a note that is on the screen while it works.
 - **If you used a version before 0.6.0:** Claude Code, which Cky uses to reach Claude, kept a record of each conversation on your computer, with the text that was on the screen. No new ones are made. To remove the old ones, close Cky and delete the folder `claude/projects` inside [Cky's settings folder](guide.md#settings).
 - With the [Claude Code add-on](../addon/README.md), Claude gets no pictures, and the window that Cky opens keeps no records of the conversations. Versions before 0.6.2 could keep them, and [the add-on's page](../addon/README.md) says where they are.

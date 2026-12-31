@@ -166,7 +166,7 @@ class Runner:
             finally:
                 self.roll = None
         elif do == "settings":
-            pages.carry_out(step)
+            pages.carry_out(step, hands.stop.is_set)
         elif do in ("volume", "mute", "lock"):
             computer.carry_out(step, hands)
         elif do == "wait_for":

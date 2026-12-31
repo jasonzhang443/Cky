@@ -157,6 +157,31 @@ def bring_to_front(window: int) -> bool:
     return _in_front(user32, window)
 
 
+def settings_window() -> int | None:
+    """The window of the computer's settings, whatever language its title is in."""
+    user32, owner = _api(), wintypes.DWORD()
+    user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user32.FindWindowExW.restype = wintypes.HWND
+    for _, program, window in open_windows():
+        if program.lower() == "applicationframehost":  # it holds the windows of several apps, each with its own inside
+            inside = user32.FindWindowExW(window, None, "Windows.UI.Core.CoreWindow", None)
+            user32.GetWindowThreadProcessId(inside, ctypes.byref(owner))
+            program = _program(owner.value) if inside else ""
+        if program.lower() == "systemsettings":
+            return window
+    return None
+
+
+def settings_to_front(stopped=lambda: False, wait_s: float = 4) -> bool:
+    """Windows can open the settings behind the other windows, when a program in the background asks for them."""
+    end = time.monotonic() + wait_s
+    while time.monotonic() < end and not stopped():
+        if window := settings_window():
+            return _shared().GetForegroundWindow() == window or bring_to_front(window)
+        time.sleep(0.05)
+    return False
+
+
 def ask_to_close(window: int) -> None:
     """What the cross in its corner does."""
     user32 = _api()

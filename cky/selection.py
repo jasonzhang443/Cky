@@ -35,6 +35,7 @@ ASKS = [(re.compile(p, re.I), how) for p, how in (
 TERMINAL = re.compile(r"\b(?:powershell|command prompt|cmd\.exe|terminal|windows subsystem|ubuntu|mingw64|konsole|xterm)\b", re.I)
 _WHEN = r"(?P<when>(?:in|at|by|on|tomorrow|today|tonight|next|every|daily)\b.+)"
 TO_LIST = re.compile(rf"(?:add|put|write|note|save) {_IT}(?: down)? (?:to|on|onto|in) (?P<list>(?:my|our) (?P<name>[\w' -]+?) ?list)", re.I)
+TO_NOTE = re.compile(rf"(?:take|make|write) (?:a )?(?:quick |new )?note of {_IT}|(?:note|jot|write) {_IT} down|(?:save|keep|add) {_IT} (?:as|to) (?:a note|my notes)", re.I)
 REMIND = [re.compile(p, re.I) for p in (rf"remind me (?:about|of) {_IT} {_WHEN}", rf"remind me {_WHEN} (?:about|of) {_IT}")]
 # What takes a mind of its own goes to Claude, together with the selected text.
 _MORE = r"(?: (?:as|to|into|so|in|for|like|with|without|and|but) .{1,80})?"
@@ -55,6 +56,8 @@ def steps(text: str) -> list[dict] | None:
     text = re.sub(r",? please$", "", re.sub(r"\s+", " ", text.strip().rstrip(".!?").replace("’", "'")), flags=re.I)
     if m := TO_LIST.fullmatch(text):
         return [{"do": "selected", "how": "list", "list": m["list"]}]
+    if TO_NOTE.fullmatch(text):
+        return [{"do": "selected", "how": "note"}]
     if m := next(filter(None, (p.fullmatch(text) for p in REMIND)), None):
         return [{"do": "selected", "how": "remind", "when": m["when"]}]
     if found := next((how for pattern, how in ASKS if pattern.fullmatch(text)), None):
@@ -139,6 +142,7 @@ class Selection:
         self.quick = None                    # keeps a result, for "type the answer" (quick.py)
         self.read = None                     # reads a text out loud (reading.py)
         self.lists = self.timers = None      # for "add this to my shopping list" and "remind me about this at 3" (lists.py, timers.py)
+        self.notes = None                    # for "make a note of this" (notes.py)
         self.snippets = None                 # texts that are kept under a name (snippets.py)
         self._lock, self._owed = threading.Lock(), None  # what belongs on the clipboard, and what is on it
         self._giving = None                  # the thread that gives it back
@@ -172,6 +176,8 @@ class Selection:
         from .quick import figures, shown  # here, as that needs commands.py, which needs this
         self.finish()
         if step["how"] == "take back":
+            if step["what"] == "note":
+                return self.notes.undo()
             return self.lists.undo() if step["what"] == "list" else self.timers.said("cancel the last reminder")
         if step["how"] == "restore":
             return self.snippets.restore(step["name"], step["text"])
@@ -217,6 +223,10 @@ class Selection:
                     raise ValueError("that is too much for a list")
                 told = self.lists.add(step["list"], things)
                 step["did"] = self.lists.changed()
+                return told
+            if how == "note":
+                told = self.notes.add(text)
+                step["did"] = True
                 return told
             if how == "remind":
                 words = " ".join(text.split())

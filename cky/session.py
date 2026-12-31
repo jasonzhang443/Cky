@@ -31,6 +31,7 @@ class Session:
         self.reading = None              # reads the screen out loud (reading.py)
         self.quick = None                # sums, units and dates (quick.py)
         self.snippets = None             # texts kept under a name (snippets.py)
+        self.notes = None                # what was noted by voice (notes.py)
         self.lists = None                # shopping and other lists (lists.py)
         self.copying = None              # copies what can be seen (copying.py)
         self.timers = None               # timers and reminders (timers.py)
@@ -113,6 +114,8 @@ class Session:
             return self.ui.reply(self.taught.undo())
         if back == "copied":
             return self.ui.reply(self.copying.undo())
+        if back == "notes":
+            return self.ui.reply(self.notes.undo())
         if back == "lists":
             return self.ui.reply(self.lists.undo())
         with self._lock:
@@ -127,7 +130,7 @@ class Session:
             else:
                 picked = self.numbers.steps(text) if self.numbers else None
                 kept = self.snippets.steps if self.snippets else lambda part: None
-                picked = picked or kept(text) or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None) or computer.steps(text) or pages.steps(text) or rolling.steps(text)
+                picked = picked or (self.notes.steps(text) if self.notes else None) or kept(text) or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None) or computer.steps(text) or pages.steps(text) or rolling.steps(text)
                 steps = picked or self._last if picked or said in commands.AGAIN else commands.parse(text, self.runner.apps.find,
                                                                                   lambda words: len(self.runner.eye.scene.matches(words)), lambda part: computer.steps(part) or pages.steps(part) or kept(part))
             if steps and any(s.get("how") == "words" for s in steps[:-1]):
@@ -263,6 +266,12 @@ class Session:
             self.ui.reply("Claude can see pictures on your screen while it works." if said in commands.PICTURES_ON else
                           "Claude no longer gets pictures, only words. Say “you can see pictures” to change that.")
             return True
+        if self.notes and (done := self._note_said(text)):  # before the others, as a note can be about anything
+            self.ui.said(text)
+            self.ui.reply(done)
+            if self.notes.changed():
+                self._can_take_back("notes")
+            return True
         if self.speaker and said in commands.ALOUD | commands.SILENT | commands.REPEAT:
             self.ui.said(text)
             self._say_or_not(said)
@@ -322,6 +331,14 @@ class Session:
         if self.taught.changed():
             self._can_take_back("taught")
         return True
+
+    def _note_said(self, text: str) -> str | None:
+        try:
+            return self.notes.said(text)
+        except ValueError as e:
+            return f"I didn't note that: {e}."
+        except OSError as e:
+            return f"I can't save your notes: {e}"
 
     def _list_said(self, text: str) -> str | None:
         try:

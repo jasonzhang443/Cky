@@ -22,6 +22,7 @@ from .hands import Hands, Watcher
 from .lists import Lists
 from .look import Looks, skin
 from .lookout import Lookout
+from .notes import Notes
 from .numbers import Numbers
 from .quick import Quick
 from .reading import Reading
@@ -82,6 +83,7 @@ def main() -> int:
     runner.selection = Selection(borrowed(app), hands)
     runner.selection.quick = session.quick
     runner.selection.lists = session.lists
+    session.notes = runner.selection.notes = Notes(data_dir() / "notes.json")
     session.snippets = runner.selection.snippets = Snippets(data_dir() / "snippets.json")
     app.aboutToQuit.connect(runner.selection.settle)
     session.lookout = Lookout(eye.scene, session.spotted)

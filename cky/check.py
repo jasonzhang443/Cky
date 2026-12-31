@@ -340,16 +340,29 @@ def corrected(runner, hands, window, before: str) -> str:
 def emoji(hands, window) -> str:
     """How many of 20 emoji arrive in the field that has the keyboard, typed our way and with both halves pressed at once. Only for test machines."""
     told = []
-    for how, act in (("ours", hands.type), ("both halves at once", hands.keys.type)):
+
+    def ends(with_it) -> bool:
+        end = time.monotonic() + 1
+        while time.monotonic() < end:
+            with contextlib.suppress(queue.Empty):
+                e = window.q.get(timeout=0.1)
+                if e[0] == "text" and e[1].endswith("🎈") == with_it:
+                    return True
+        return False
+
+    def corrected(char):
+        hands.type("quick")
+        hands.press("backspace", 5)
+        hands.type(char)
+    for how, act in (("ours", hands.type), ("both halves at once", hands.keys.type), ("right after a correction", corrected)):
         came = 0
         for _ in range(20):
             hands.check()
             act("🎈")
-            with contextlib.suppress(AssertionError):
-                window.expect("text", timeout=1)
+            if ends(True):
                 came += 1
                 hands.press("backspace")
-                window.expect("text", timeout=1)
+                ends(False)
         told.append(f"{how}: {came}")
     return ", ".join(told)
 
@@ -409,12 +422,18 @@ def settings_pages() -> str:
         from .windows_apps import open_windows
         return [title for title, *_ in open_windows() if title == name]
 
+    def front():
+        if sys.platform == "darwin":
+            return ""
+        from .windows_apps import _shared, settings_window
+        return " in front" if settings_window() == _shared().GetForegroundWindow() else " NOT in front"
+
     def work():
         try:
             for said in ("wifi", "sound", "storage", "privacy", "displays"):
                 pages.carry_out(pages.steps(f"open the computer's {said} settings")[0])
                 time.sleep(3)
-                told.append(f"{said}: {', '.join(titles()) or 'nothing opened'}")
+                told.append(f"{said}: {', '.join(titles()) or 'nothing opened'}{front()}")
             told.append(Apps().close(name))
         except Exception as e:
             told.append(f"{type(e).__name__}: {e}")

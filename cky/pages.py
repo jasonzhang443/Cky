@@ -75,9 +75,11 @@ def address(page: str) -> str:
     return "ms-settings:" + page
 
 
-def carry_out(step: dict):
+def carry_out(step: dict, stopped=lambda: False):
     if sys.platform == "win32":
+        from .windows_apps import settings_to_front
         os.startfile(address(step["page"]))
+        settings_to_front(stopped)
     elif sys.platform == "darwin":
         if subprocess.run(["open", address(step["page"])], capture_output=True, timeout=10).returncode:
             raise ValueError("the settings did not open")
