@@ -35,6 +35,22 @@ def press_nothing():
     _shared().keybd_event(NO_KEY, 0, KEY_UP, 0)
 
 
+class _Key(ctypes.Structure):
+    _fields_ = [("kind", wintypes.DWORD), ("gap", wintypes.DWORD), ("vk", wintypes.WORD), ("scan", wintypes.WORD), ("flags", wintypes.DWORD), ("time", wintypes.DWORD),
+                ("extra", ctypes.c_size_t), ("room", ctypes.c_ubyte * 8)]  # as long as the one for a mouse, which Windows asks for
+
+
+def type_wide(char: str):
+    """Types a character that Windows writes in two halves, such as most emoji. Each half is a key of its own, let go
+    before the next one, as for any two letters. An app that gets both presses first may lose one."""
+    units = char.encode("utf-16-le")
+    halves = [int.from_bytes(units[n:n + 2], "little") for n in range(0, len(units), 2)]
+    keys = [_Key(1, 0, 0, half, 0x4 | up) for half in halves for up in (0, KEY_UP)]  # 0x4: the character itself, not a key
+    user32 = _shared()
+    if user32.SendInput(len(keys), (_Key * len(keys))(*keys), ctypes.sizeof(_Key)) != len(keys):
+        raise ValueError("Windows did not let me type here")
+
+
 def _trust(process) -> int | None:
     """How far Windows trusts a program: more for one that runs as administrator. None if it won't say."""
     advapi32, kernel32 = ctypes.WinDLL("advapi32"), ctypes.WinDLL("kernel32")

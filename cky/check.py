@@ -337,6 +337,23 @@ def corrected(runner, hands, window, before: str) -> str:
     return f"{took:.0f} ms to change a word, {sent:.0f} of them to send the keys"
 
 
+def emoji(hands, window) -> str:
+    """How many of 20 emoji arrive in the field that has the keyboard, typed our way and with both halves pressed at once. Only for test machines."""
+    told = []
+    for how, act in (("ours", hands.type), ("both halves at once", hands.keys.type)):
+        came = 0
+        for _ in range(20):
+            hands.check()
+            act("🎈")
+            with contextlib.suppress(AssertionError):
+                window.expect("text", timeout=1)
+                came += 1
+                hands.press("backspace")
+                window.expect("text", timeout=1)
+        told.append(f"{how}: {came}")
+    return ", ".join(told)
+
+
 def closed(name: str) -> str:
     """Opens an app that comes with the computer, hides it and closes it. Only for test machines, as it opens a window."""
     from PySide6.QtWidgets import QApplication
@@ -666,8 +683,16 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
         step = "dictation"
         note(True, "dictation, corrected by voice", corrected(r, hands, window, "Ada LÖVE 42"))
         r.run([{"do": "type", "text": "🚀"}])
-        window.expect("text", "Ada LÖVE 42🚀")
+        try:
+            window.expect("text", "Ada LÖVE 42🚀")
+        except AssertionError:
+            lines.append(f"      after the lost emoji: {emoji(hands, window)}")
+            print(lines[-1], flush=True)
+            raise
         note(True, "typing an emoji")
+        if os.environ.get("CI") and sys.platform == "win32":
+            lines.append(f"      emoji, 20 each way: {emoji(hands, window)}")
+            print(lines[-1], flush=True)
         if os.environ.get("CI") and threading.current_thread() is threading.main_thread():
             step = "selected text"
             lines.append(f"      selected text to uppercase: {reworded(r, hands, window)}")

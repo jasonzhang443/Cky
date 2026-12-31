@@ -60,6 +60,8 @@ def FLAGS_OF(key) -> int:
 
 class Hands:
     """With own_pointer, acts through a pointer of its own and leaves the person's alone where it can."""
+    CATCH_UP_S = 0.08  # some Windows apps take an emoji at once, and so before the letters that were typed just ahead of it
+    FONT_S = 0.4  # and the first emoji holds an app up, while it gets the font for it
 
     def __init__(self, own_pointer: bool = False):
         if sys.platform == "darwin":
@@ -178,15 +180,23 @@ class Hands:
     def type(self, text: str):
         if self.pointer:
             self.pointer.focus()
+        wide, first = False, float("-inf")  # first: when the first emoji of this text went out
         for n, ch in enumerate(text.replace("\r\n", "\n")):
             if n % 20 == 0 and n >= 100:
                 time.sleep(0.01)  # or a whole page would be out before anyone could say stop
             self.check()
+            after, wide = wide, sys.platform == "win32" and ord(ch) > 0xffff
+            if wide and not after and (early := max(self.last_key + self.CATCH_UP_S, first + self.FONT_S) - time.monotonic()) > 0:
+                self.wait(early)
             self.last_key = time.monotonic()
             if ch in "\n\t":
                 key = Key.enter if ch == "\n" else Key.tab
                 self.keys.press(key)
                 self.keys.release(key)
+            elif wide:
+                from .windows_apps import type_wide
+                type_wide(ch)
+                first = first if first > 0 else self.last_key
             else:
                 self.keys.type(ch)
 

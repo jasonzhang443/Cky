@@ -50,4 +50,4 @@ if [ ! -d site/numpy ]; then
 fi
 [ -d prefix ] || wineboot -i >/dev/null 2>&1
 [ $# -gt 0 ] || set -- -m cky.check --no-model
-wine py/python.exe "$@" 2>&1 | grep -v "^ALSA\|libEGL"
+wine py/python.exe "$@" 2>&1 | grep --line-buffered -v "^ALSA\|libEGL"
