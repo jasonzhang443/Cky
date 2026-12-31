@@ -376,6 +376,34 @@ def closed(name: str) -> str:
     return "; ".join(told + ["it took too long"] * (not beside(work, app, 45)))
 
 
+def settings_pages() -> str:
+    """Opens some pages of the computer's settings, tells the titles of their windows, and closes them. Only for test machines."""
+    from PySide6.QtWidgets import QApplication
+
+    from . import pages
+    from .apps import Apps
+    name, told = "System Settings" if sys.platform == "darwin" else "Settings", []
+
+    def titles():
+        if sys.platform == "darwin":
+            import Quartz as Q
+            found = Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly, Q.kCGNullWindowID) or []
+            return [str(w.get("kCGWindowName") or "no title") for w in found if w.get("kCGWindowOwnerName") == name and w["kCGWindowLayer"] == 0]
+        from .windows_apps import open_windows
+        return [title for title, *_ in open_windows() if title == name]
+
+    def work():
+        try:
+            for said in ("wifi", "sound", "storage", "privacy", "displays"):
+                pages.carry_out(pages.steps(f"open the computer's {said} settings")[0])
+                time.sleep(3)
+                told.append(f"{said}: {', '.join(titles()) or 'nothing opened'}")
+            told.append(Apps().close(name))
+        except Exception as e:
+            told.append(f"{type(e).__name__}: {e}")
+    return "; ".join(told + ["it took too long"] * (not beside(work, QApplication.instance() or QApplication([]), 40)))
+
+
 def beside(work, app, seconds) -> bool:
     """Runs this as the app itself would, on a thread of its own while the interface goes on. Whether it ended in time."""
     worker = threading.Thread(target=work, daemon=True)
@@ -791,6 +819,8 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
             if sys.platform in ("win32", "darwin") and threading.current_thread() is threading.main_thread():
                 name = "TextEdit" if sys.platform == "darwin" else "Notepad"
                 lines.append(f"      hiding and closing {name}: {closed(name)}")
+                print(lines[-1], flush=True)
+                lines.append(f"      settings pages: {settings_pages()}")
                 print(lines[-1], flush=True)
         if with_model:
             from . import account

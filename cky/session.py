@@ -4,7 +4,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import commands, computer, rolling, selection
+from . import commands, computer, pages, rolling, selection
 from .dictation import HOW, Dictation, asks_to_start
 from .hands import Stopped
 
@@ -127,9 +127,9 @@ class Session:
             else:
                 picked = self.numbers.steps(text) if self.numbers else None
                 kept = self.snippets.steps if self.snippets else lambda part: None
-                picked = picked or kept(text) or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None) or computer.steps(text) or rolling.steps(text)
+                picked = picked or kept(text) or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None) or computer.steps(text) or pages.steps(text) or rolling.steps(text)
                 steps = picked or self._last if picked or said in commands.AGAIN else commands.parse(text, self.runner.apps.find,
-                                                                                  lambda words: len(self.runner.eye.scene.matches(words)), lambda part: computer.steps(part) or kept(part))
+                                                                                  lambda words: len(self.runner.eye.scene.matches(words)), lambda part: computer.steps(part) or pages.steps(part) or kept(part))
             if steps and any(s.get("how") == "words" for s in steps[:-1]):
                 steps = None  # there is more to do once Claude has done its part, so it does all of it
             if not steps and self.numbers:
@@ -290,6 +290,10 @@ class Session:
             if self.copying.changed():
                 self._did_locally = [*self._did_locally[-9:], f"“{text}”: copied that from the screen to the clipboard"]
                 self._can_take_back("copied")
+            return True
+        if answer := pages.said(text, self.runner.selection.clipboard if getattr(self.runner, "selection", None) else None):
+            self.ui.said(text)
+            self.ui.reply(answer)
             return True
         if answer := computer.said(text):
             self.ui.said(text)

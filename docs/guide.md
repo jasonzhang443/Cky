@@ -52,7 +52,10 @@ Open a web page and try these one at a time:
 | "Read the selection to me", "Paste without formatting" | It reads the selected text out loud, or pastes only the words of what you copied. |
 | "Copy the text on this page" | The text you can see goes to the clipboard, in paragraphs. "Copy everything on the screen" takes the menus too. |
 | "Set the volume to 30" | Exactly that. Also "full volume", "mute", "unmute" and "what's the volume?". |
-| "How much battery is left?" | It answers at once. |
+| "How much battery is left?", "How much storage is left?" | It answers at once. |
+| "Open the Bluetooth settings" | That page of your computer's settings opens. Also Wi-Fi, display, sound, storage, keyboard, printers and more. For a name that apps and websites use too, say "my computer's privacy settings". |
+| "What's on my clipboard?", "Clear the clipboard" | It shows the text on the bar, or empties the clipboard. Claude doesn't get to see it. |
+| "Print this page", "Bookmark this page", "Reset the zoom" | It presses the keys for that. Printing opens the print window, where you decide. |
 | "Lock the screen" | It locks the computer, as you would when you walk away. |
 | "Speak your answers" | From then on, it says Claude's answers out loud with your computer's own voice. It can't hear you while it speaks. To cut an answer short, press Escape twice. "Stop talking" turns this off, and "say that again" repeats the last answer. |
 | "What's 15% of 240?" | It answers at once, without Claude. "Times 3" goes on with the result, and "type the answer" writes it where you are typing. Units and dates work too: "10 miles in kilometers", "a 20% tip on 45", "how many days until Friday?", "what time is it?". |

@@ -4,7 +4,7 @@ import sys
 import threading
 import time
 
-from . import arrange, computer, folders, rolling, selection
+from . import arrange, computer, folders, pages, rolling, selection
 from .eye import BAR, Eye
 from .hands import Hands, Stopped
 
@@ -165,6 +165,8 @@ class Runner:
                 self.roll.run()
             finally:
                 self.roll = None
+        elif do == "settings":
+            pages.carry_out(step)
         elif do in ("volume", "mute", "lock"):
             computer.carry_out(step, hands)
         elif do == "wait_for":

@@ -2,6 +2,14 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.36.0
+- Open a page of your computer's settings at once: "Open the Bluetooth settings", "Open Wi-Fi settings", "Go to the display settings". There are about 30. For names that apps and websites use too, say "Open my computer's privacy settings".
+- "What's on my clipboard?" shows it on the bar, and "Clear the clipboard" empties it. Neither goes to Claude.
+- "How much storage is left?" answers at once.
+- "Print this page" opens the print window, "Bookmark this page", "Reset the zoom" and "Exit full screen" work without Claude, and "Open the task manager" opens Activity Monitor on a Mac.
+- On a Mac, if the app in front doesn't take the keyboard, Cky brings it forward, or types nothing and says so. Until now that only worked while Cky's own window had the keyboard.
+- Not tried on a real Mac or PC yet.
+
 ## 0.35.0
 - Reminders can come back: "Remind me every 30 minutes to stretch", "Remind me every weekday at 9 to plan my day", "Remind me to take out the trash every Monday and Thursday at 7 PM". "Stop reminding me to stretch" ends one. After the computer was asleep, you hear of a missed one once, not for every time.
 - Reminders on a day of the week: "Remind me on Friday at 10 to call Ada".

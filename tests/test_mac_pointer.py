@@ -63,3 +63,18 @@ def test_types_nothing_when_nobody_takes_the_keyboard(pointer, monkeypatch):
     monkeypatch.setattr(type(p), "_keys_go_to", classmethod(lambda cls: next(first, None)))
     with pytest.raises(ValueError, match="nothing was typed"):
         p.focus()
+
+
+@pytest.mark.parametrize("active, typed", [(True, True), (None, True), (False, False)])
+def test_the_front_app_may_not_have_the_keyboard(pointer, monkeypatch, active, typed):
+    p, has = pointer
+    has.obeys = False
+    monkeypatch.setattr(type(p), "_keys_go_to", classmethod(lambda cls: None))
+    monkeypatch.setattr(type(p), "_get", staticmethod(lambda element, name: active))
+    if typed:
+        p.focus()
+        assert not has.asked
+    else:
+        with pytest.raises(ValueError, match="does not take the keyboard"):
+            p.focus()
+        assert has.asked == [(77, "AXFrontmost")]

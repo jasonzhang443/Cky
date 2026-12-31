@@ -11,7 +11,7 @@ from pathlib import Path
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 ALIASES = {"chrome": "google chrome", "edge": "microsoft edge", "vs code": "visual studio code",
-           "explorer": "file explorer", "files": "file explorer", "word": "microsoft word"}
+           "explorer": "file explorer", "files": "file explorer", "word": "microsoft word", "task manager": "activity monitor"}
 
 
 def keep_consoles_hidden() -> None:

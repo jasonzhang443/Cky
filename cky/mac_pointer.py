@@ -66,7 +66,7 @@ class Pointer:
         """Typing goes to the front app, so make that the one being worked in."""
         pid = self.app()
         ours = self._keys_go_to() == os.getpid()  # front() looks past our own windows, so it can't tell
-        if pid is None or self.front() == pid and not ours:
+        if pid is None or self.front() == pid and not ours and self._ready(pid):
             return
         if ours:
             self._let_go(pid)
@@ -76,6 +76,23 @@ class Pointer:
             time.sleep(0.02)
         if self.front() != pid or ours and self._keys_go_to() in (None, os.getpid()):
             raise ValueError("the app being worked in did not come to the front, so nothing was typed")
+
+    def _ready(self, pid: int) -> bool:
+        """Whether the app in front takes the keyboard. It can have its window on top without that. Then this asks for it, and
+        gives up only if the app itself says that it is not the active one, as some apps never say who has the keyboard."""
+        if self._keys_go_to() is not None:
+            return True
+        app, end = AS.AXUIElementCreateApplication(pid), time.monotonic() + 0.4
+
+        def behind():
+            return self._get(app, "AXFrontmost") not in (None, True)
+        if behind():
+            AS.AXUIElementSetAttributeValue(app, "AXFrontmost", True)
+            while behind() and self._keys_go_to() is None:
+                if time.monotonic() > end:
+                    raise ValueError("the app in front does not take the keyboard, so nothing was typed. Click in it, then ask again")
+                time.sleep(0.02)
+        return True
 
     @classmethod
     def _keys_go_to(cls) -> int | None:

@@ -34,6 +34,7 @@ SHORTCUTS = {
     "previous song": "previoustrack", "take a screenshot": "win+printscreen", "page down": "pagedown",
     "page up": "pageup", "scroll to the top": "ctrl+home", "go to the top": "ctrl+home", "go to the tab": "ctrl+home",  # misheard
     "scroll to the bottom": "ctrl+end", "go to the bottom": "ctrl+end",
+    "bookmark this page": "ctrl+d", "print this page": "ctrl+p", "reset the zoom": "ctrl+0",
 }
 # Other ways to say a shortcut. The whole phrase must fit, so "undo the changes I made" still goes to the model.
 _THE = r"(?: (?:the|this|that|it|my))?"
@@ -47,6 +48,10 @@ VARIANTS = [(re.compile(p), said) for p, said in (
     (rf"(?:refresh|reload){_THE}(?: page)?", "refresh"), (r"go back(?: a page| one page)?", "go back"),
     (r"go forward(?: a page| one page)?", "go forward"),
     (r"zoom (in|out)(?: a (?:little|bit|little bit))?", "zoom {}"),
+    (r"(?:reset(?: the)? zoom|zoom reset|(?:normal|actual) size|zoom (?:back )?to (?:normal|100 ?(?:percent)?))", "reset the zoom"),
+    (r"bookmark (?:this|the)(?: page| site| website| tab)?", "bookmark this page"),
+    (r"print (?:this|the)(?: page| document| file)?", "print this page"),
+    (r"(?:go |make (?:it|this) )?full ?screen|(?:exit|leave|close|end) (?:the )?full ?screen(?: mode)?", "full screen"),
     (r"(?:un)?mute(?: (?:it|that|the (?:sound|volume|audio|computer)))?", "mute"),
     (r"(?:pause|play|resume)(?: (?:it|that|the (?:music|song|video)))?", "pause"),
     (r"(?:play |skip to )?(?:the )?next (?:song|track)|skip (?:this|the) (?:song|track)", "next song"),
