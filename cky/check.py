@@ -395,6 +395,10 @@ def closed(name: str) -> str:
             if not until(runs):
                 return told.append(f"{name} never opened")
             time.sleep(2)
+            if sys.platform == "win32":
+                from .windows_apps import _shared, open_windows
+                told.append("it came to the front: " + ("yes" if _shared().GetForegroundWindow() in windows_of(open_windows(), name) else "no"))
+            told.append("open: " + "; ".join(f"{app} ({title})" for title, app in apps.windows()))
             told.append(apps.hide(name))
             if sys.platform == "darwin":
                 told.append("hidden: " + ("yes" if until(lambda: apps._running(name).isHidden(), 3) else "no"))

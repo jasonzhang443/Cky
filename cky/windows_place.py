@@ -62,6 +62,20 @@ class Mover:
             raise ValueError("Windows did not say how large the screen is")
         return _box(about.free)
 
+    def rooms(self) -> list[tuple]:
+        """The free part of every screen."""
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HANDLE, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+        def visit(monitor, _, __, ___):
+            about = _Monitor()
+            about.size = ctypes.sizeof(about)
+            if self.user32.GetMonitorInfoW(monitor, ctypes.byref(about)):
+                found.append(_box(about.free))
+            return True
+        self.user32.EnumDisplayMonitors(None, None, visit, 0)
+        return found
+
     def put(self, window, place, maximized=False):
         if maximized:
             self.user32.ShowWindow(window, MAXIMIZE)

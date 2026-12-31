@@ -103,6 +103,26 @@ class Apps:
                 return
         self.open(target)
 
+    def windows(self) -> list[tuple[str, str]]:
+        """Title and app of each open window, front one first."""
+        if sys.platform == "win32":
+            from .windows_apps import open_windows
+            # Windows ends a title with the name of the app. The name of the program itself is often a riddle, such as "applicationframehost".
+            out = []
+            for title, program, _ in open_windows():
+                *rest, app = re.split(r" [-\u2013\u2014|] ", title)
+                if title != "Program Manager":  # the desktop itself
+                    out.append((title[:len(title) - len(app) - 3], app) if rest else (title, title if program.lower() == "applicationframehost" else program.capitalize()))
+            return out
+        if sys.platform == "darwin":
+            import os
+
+            import Quartz as Q
+            found = Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements, Q.kCGNullWindowID) or []
+            return [(str(w.get("kCGWindowName") or ""), str(w.get("kCGWindowOwnerName") or "")) for w in found
+                    if w["kCGWindowLayer"] == 0 and w["kCGWindowOwnerPID"] != os.getpid() and w.get("kCGWindowOwnerName")]
+        raise ValueError("this works on Windows and on a Mac only")
+
     def _running(self, target: str):
         """The app with this name, if it runs now, on a Mac."""
         import os

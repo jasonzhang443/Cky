@@ -1,10 +1,11 @@
 """Decides what happens with each phrase: stop, answer an approval, run locally, or ask the model."""
+import re
 import sys
 import threading
 import time
 from contextlib import contextmanager
 
-from . import commands, computer, pages, rolling, selection
+from . import arrange, commands, computer, pages, rolling, selection
 from .dictation import HOW, Dictation, asks_to_start
 from .hands import Stopped
 
@@ -299,6 +300,11 @@ class Session:
             if self.copying.changed():
                 self._did_locally = [*self._did_locally[-9:], f"“{text}”: copied that from the screen to the clipboard"]
                 self._can_take_back("copied")
+            return True
+        apps = getattr(self.runner, "apps", None)
+        if apps and (answer := arrange.told_open(re.sub(r" please$", "", said), lambda: apps.windows())):
+            self.ui.said(text)
+            self.ui.reply(answer)
             return True
         if answer := pages.said(text, self.runner.selection.clipboard if getattr(self.runner, "selection", None) else None):
             self.ui.said(text)

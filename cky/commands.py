@@ -34,7 +34,7 @@ SHORTCUTS = {
     "previous song": "previoustrack", "take a screenshot": "win+printscreen", "page down": "pagedown",
     "page up": "pageup", "scroll to the top": "ctrl+home", "go to the top": "ctrl+home", "go to the tab": "ctrl+home",  # misheard
     "scroll to the bottom": "ctrl+end", "go to the bottom": "ctrl+end",
-    "bookmark this page": "ctrl+d", "print this page": "ctrl+p", "reset the zoom": "ctrl+0",
+    "bookmark this page": "ctrl+d", "print this page": "ctrl+p", "reset the zoom": "ctrl+0", "hide everything else": "win+home",
 }
 # Other ways to say a shortcut. The whole phrase must fit, so "undo the changes I made" still goes to the model.
 _THE = r"(?: (?:the|this|that|it|my))?"
@@ -61,6 +61,7 @@ VARIANTS = [(re.compile(p), said) for p, said in (
     (r"select (?:all|everything)(?: of (?:it|this|that))?", "select all"),
     (r"(?:delete|erase|remove) (?:the |that )?last word", "delete the last word"),
     (r"show (?:me )?(?:the |my )?desktop", "show desktop"),
+    (r"(?:hide|minimize) (?:(?:all )?(?:the |my )?other (?:windows|apps)|all others|everything (?:else|but this(?: window| one| app)?))", "hide everything else"),
     (r"(?:scroll|go) (?:all the way |back )?(?:to the )?(top|bottom)(?: of (?:the|this) page)?", "go to the {}"),
     (r"scroll all the way up", "go to the top"), (r"scroll all the way down", "go to the bottom"),
     (r"scroll (up|down) (?:a|one) page", "page {}"))]
@@ -69,7 +70,7 @@ TIMES = {"twice": 2, "two times": 2, "three times": 3, "four times": 4, "five ti
 MAC = {"redo": "cmd+shift+z", "go back": "cmd+[", "go forward": "cmd+]", "full screen": "ctrl+cmd+f",
        "delete the last word": "alt+backspace", "show desktop": "f11", "show the desktop": "f11", "take a screenshot": "cmd+shift+3",
        "scroll to the top": "cmd+up", "go to the top": "cmd+up", "go to the tab": "cmd+up", "scroll to the bottom": "cmd+down",
-       "go to the bottom": "cmd+down"}
+       "go to the bottom": "cmd+down", "hide everything else": "cmd+alt+h"}
 
 
 def mac_shortcuts() -> dict[str, str]:

@@ -1,7 +1,7 @@
 """The short step language the model writes. Fewer words to write means a sooner first action."""
 import re
 
-from .arrange import PLACES
+from .arrange import PLACES, SCREENS
 
 HELP = """One step per entry, run in order:
 click T | double T | right T | middle T, optionally ending "holding ctrl"
@@ -13,7 +13,7 @@ type any text, exactly as it should appear, line breaks included
 key ctrl+s, optionally ending "x3" to repeat
 open an app name, or an https address
 switch an app name or window title, to go to a window that is already open
-arrange left half, or "arrange right half: Notes" for an app, to place a window; also top, bottom half, left, middle, right third, top left corner (and so on), middle, full
+arrange left half, or "arrange right half: Notes" for an app, to place a window; also top, bottom half, left, middle, right third, top left corner (and so on), middle, full, or other screen
 volume 30
 wait_for some words, optionally ending "within 20" seconds
 wait 1.5
@@ -62,7 +62,7 @@ def parse_step(line: str) -> dict:
     if verb == "arrange":
         place, _, app = rest.partition(":")
         place = place.strip().lower().removeprefix("the ")
-        if place not in PLACES:
+        if place not in PLACES and place not in SCREENS:
             raise ValueError(f"no place is called {place!r}")
         return {"do": "arrange", "place": place} | ({"target": app.strip()} if app.strip() else {})
     if verb == "wait_for" and (m := re.fullmatch(r"(.+?)(?: within (\d+))?", rest)):

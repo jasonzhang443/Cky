@@ -41,6 +41,9 @@ Open a web page and try these one at a time:
 | "Click Edit" | It clicks what has that name. If there are several, a number appears on each of them, and you say the one you mean. "Click the second Edit" or "click the last Edit" clicks that one straight away. |
 | "Put this window on the left half" | The window goes there at once. Also right, top, bottom, a corner ("the top right corner"), a third ("the left third"), "center this window" and "fill the screen with Chrome". |
 | "Put Chrome on the left and Notes on the right" | Both windows go side by side. Cky opens an app that isn't open yet. |
+| "Move this window to the other screen" | With two or more screens, it goes to the next one. Also "to the left screen" and "move Slack to the right monitor". |
+| "What windows are open?" | The bar lists them, by app. "Switch to Slack" goes to one. Claude doesn't get to see the list. |
+| "Hide everything else" | Only the window you are in stays. |
 | "Copy the email address" | Cky copies it from the screen, even out of a picture or a paused video. Also a phone number, a link, a code ("copy the code"), or "copy the line that says Total". If it sees several, it lists them, and you say "the second one". It reads what is on the screen, so check look-alikes such as 0 and O. |
 | "Make this uppercase", "Turn this into a bullet list", "Sort these lines", "Count the words", "Google this" | It does that with the text you have selected. Only "Google this" sends it anywhere: to Google, as a search. "Undo that" takes a change back, and your clipboard stays as it was. |
 | "Start a stopwatch", "How long has it been?", "Stop the stopwatch" | It times you, and tells you the time. |

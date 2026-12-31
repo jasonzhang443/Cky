@@ -2,6 +2,12 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.38.0
+- With more than one screen: "Move this window to the other screen", "Move Slack to the left monitor". The window keeps its size if it fits, a window that filled the screen fills the new one, and "Undo that" brings it back.
+- "What windows are open?" lists them on the bar, by app. Claude is not given the list.
+- "Hide everything else" leaves only the window you are in.
+- None of these has been tried on a real Mac or PC yet, and moving to another screen has only been tried with made-up screens.
+
 ## 0.37.0
 - Notes by voice: "Take a note: the spare key is with Ada", or "Make a note of this" for the text you have selected. "Read my notes", "What did I note yesterday?" and "Find my note about the key" show them on the bar, "Type my last note" writes one where you are typing, and "Delete my last note" removes it. "Undo that" brings it back. Notes stay in a file on your computer, and Claude is not given them.
 - On Windows, Cky now makes sure that a page of the computer's settings comes to the front when it opens.

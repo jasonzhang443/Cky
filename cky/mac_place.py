@@ -43,14 +43,18 @@ class Mover:
     def room(self, window) -> tuple:
         """The free part of the screen that the window is on. There, up is more; for windows, down is more."""
         x, y, w, h = self.place(window)
-        screens = NSScreen.screens()
-        top = screens[0].frame().size.height
-        boxes = [(f.origin.x, top - f.origin.y - f.size.height, f.size.width, f.size.height)
-                 for s in screens for f in (s.visibleFrame(),)]
 
         def shared(box):
             return max(0, min(x + w, box[0] + box[2]) - max(x, box[0])) * max(0, min(y + h, box[1] + box[3]) - max(y, box[1]))
-        return tuple(round(v) for v in max(boxes, key=shared))
+        return max(self.rooms(), key=shared)
+
+    @staticmethod
+    def rooms() -> list[tuple]:
+        """The free part of every screen."""
+        screens = NSScreen.screens()
+        top = screens[0].frame().size.height
+        return [tuple(round(v) for v in (f.origin.x, top - f.origin.y - f.size.height, f.size.width, f.size.height))
+                for s in screens for f in (s.visibleFrame(),)]
 
     def put(self, window, place, full=False):
         element, app = window

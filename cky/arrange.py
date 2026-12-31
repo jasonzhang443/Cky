@@ -12,6 +12,8 @@ PLACES = {"left half": (0, 0, 1 / 2, 1), "right half": (1 / 2, 0, 1 / 2, 1), "to
 _PLACE = re.compile(r"(?:(?:over )?(?:to|on|onto|in|into|at) )?(?:the )?(?:(?P<up>top|upper|bottom|lower) (?P<side>left|right)(?P<corner> corner| quarter)?"
                     r"|(?P<half>left|right|top|bottom)(?: hand)?(?P<part> half| third| side)?|(?P<middle>middle|center|centre)(?P<third> third)?)"
                     r"(?P<screen> (?:of|on) (?:the|my) (?:screen|display|monitor))?")
+SCREENS = ("other screen", "left screen", "right screen")
+_SCREEN = re.compile(r"(?:(?:over )?(?:to|on|onto|in) )?(?:(?:the|my) )?(?:(?P<which>other|second|next|left|right)(?: hand)? (?:screen|monitor|display)|(?:screen|monitor|display) (?:on|to) the (?P<side>left|right))")
 _VERB = r"(?:put|move|snap|place|send|dock)"
 _WINDOW = r"(?:(?:this|that|the|my)(?: (?:current|front))? window)"
 _FULL = (re.compile(r"fill (?:the|my) (?:whole )?screen with (?P<what>.+)"),
@@ -21,6 +23,9 @@ _BESIDE = re.compile(rf"(?:{_VERB}|show|arrange|open) (?P<one>.+?) and (?P<two>.
 
 def place_named(text: str) -> tuple[str, bool, bool] | None:
     """Which place is meant, whether the words can only mean a part of the screen, and whether they are more than a side."""
+    if s := _SCREEN.fullmatch(text):
+        side = s["which"] or s["side"]
+        return f"{side if side in ('left', 'right') else 'other'} screen", True, True
     m = _PLACE.fullmatch(text)
     if not m:
         return None
@@ -85,6 +90,52 @@ def where(place: str, room: tuple, now: tuple) -> tuple[int, int, int, int]:
     return left, top, round(x + (part[0] + part[2]) * w) - left, round(y + (part[1] + part[3]) * h) - top
 
 
+def other_room(which: str, room: tuple, rooms: list[tuple]) -> tuple:
+    """The screen to go to. The other one is the next from left to right, and after the last one the first."""
+    rooms = sorted(set(rooms) | {room})
+    if len(rooms) == 1:
+        raise ValueError("this computer has one screen only")
+    if which == "other screen":
+        return rooms[(rooms.index(room) + 1) % len(rooms)]
+    middle = lambda r: r[0] + r[2] / 2
+    there = [r for r in rooms if r != room and (middle(r) < middle(room) if which == "left screen" else middle(r) > middle(room))]
+    if not there:
+        raise ValueError(f"there is no screen on the {which.split()[0]} of this one")
+    return min(there, key=lambda r: abs(middle(r) - middle(room)))
+
+
+def across(now: tuple, old: tuple, new: tuple) -> tuple[int, int, int, int]:
+    """The same place on another screen: as large as it was, if it fits, and as far from the edges. What filled a screen fills the next."""
+    out = []
+    for at, size, start, length, to, room in ((now[n], now[n + 2], old[n], old[n + 2], new[n], new[n + 2]) for n in (0, 1)):
+        fits = room if size >= length - 2 else min(size, room)
+        out.append((round(to + max(0.0, min(1.0, (at - start) / (length - size) if length > size else 0)) * (room - fits)), fits))
+    return out[0][0], out[1][0], out[0][1], out[1][1]
+
+
+OPEN = re.compile(r"(?:what|which)(?: other)? (?:windows|apps|programs)(?: (?:are|do i have))?(?: currently)? (?:open|running)(?: right now| now| at the moment)?|(?:list|show)(?: me)? (?:my |all |the )*open (?:windows|apps|programs)"
+                  r"|what(?: do i have|s| is) open(?: right now| now)?")
+
+
+def told_open(text: str, windows) -> str | None:
+    """Answers "What windows are open?" on the bar. Claude does not get to know the titles."""
+    if not OPEN.fullmatch(text):
+        return None
+    try:
+        by_app = {}
+        for title, app in windows():
+            by_app.setdefault(app, []).append(title)
+    except ValueError as e:
+        return f"I can't tell: {e}."
+    if not by_app:
+        return "No windows are open."
+    rows = []
+    for app, titles in by_app.items():
+        titles = [t if len(t) <= 60 else t[:59].rstrip() + "…" for t in dict.fromkeys(titles) if t and t != app]
+        rows.append(app + (": " + ", ".join(titles[:4]) + (f" and {len(titles) - 4} more" if len(titles) > 4 else "") if titles else ""))
+    return "\n".join(rows[:12]) + (f"\nAnd {len(rows) - 12} more apps." if len(rows) > 12 else "") + "\nSay “switch to …” to go to one."
+
+
 def mover():
     if sys.platform == "win32":
         from .windows_place import Mover
@@ -115,8 +166,16 @@ def carry_out(step: dict, hands, apps, move=None) -> tuple:
     hands.check()
     was = window, move.place(window), move.state(window)
     x, y, w, h = room = move.room(window)
-    want = where(step["place"], room, was[1])
-    move.put(window, want)
+    if step["place"] in SCREENS:
+        want = across(was[1], room, other_room(step["place"], room, move.rooms()))
+        move.put(window, want)
+        x, y, w, h = room = move.room(window)
+        if was[2]:  # it filled the screen, so it does there too
+            move.put(window, want, True)
+            return was
+    else:
+        want = where(step["place"], room, was[1])
+        move.put(window, want)
     got = move.place(window)
     if got[2] > want[2] + 2 or got[3] > want[3] + 2:  # it can't be that small, so keep it on the screen
         move.put(window, (max(x, min(want[0], x + w - got[2])), max(y, min(want[1], y + h - got[3])), got[2], got[3]))
