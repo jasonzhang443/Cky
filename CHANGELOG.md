@@ -2,6 +2,11 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.39.1
+- The browser commands from 0.39.0 now ask which window has the keyboard. If another window was set to stay on top of all others, they said that no browser was in front.
+- "What windows are open?" says "Windows Terminal" and "File Explorer".
+- Not tried in a browser on a real Mac or PC yet.
+
 ## 0.39.0
 - In a browser: "Copy the link to this page" puts the page's address on the clipboard. "Save this page for later" keeps it with your notes, and "Open the page I saved" or "Open the page I saved about gardens" goes back to it. "Go to the address bar" and "Open a private window" work too. Cky first checks that a browser is in front, and otherwise presses nothing.
 - "Search this page for budget" and "Find the word budget" work like "Find budget on this page", and "Next match" and "Previous match" go on from there.

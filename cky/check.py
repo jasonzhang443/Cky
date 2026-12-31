@@ -411,9 +411,10 @@ def closed(name: str) -> str:
 
 
 def page_in_browser(hands) -> str:
-    """Opens a small page of our own in the usual browser, copies its link, and closes the browser. Only for test machines."""
-    import webbrowser
-    from http.server import BaseHTTPRequestHandler, HTTPServer
+    """Opens a small page of our own in a browser, copies its link, and closes the browser. Only for test machines."""
+    import subprocess
+    import tempfile
+    from pathlib import Path
 
     from PySide6.QtWidgets import QApplication
 
@@ -421,40 +422,41 @@ def page_in_browser(hands) -> str:
     from .apps import Apps
     from .ui import borrowed
     app, told = QApplication.instance() or QApplication([]), []
-    clipboard = borrowed(app)
+    clipboard, folder = borrowed(app), Path(tempfile.mkdtemp())
+    page = folder / "garden.html"
+    page.write_text("<title>Garden ideas</title><h1>Garden ideas</h1>", "utf-8")
 
-    class Page(BaseHTTPRequestHandler):
-        def do_GET(self):
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html")
-            self.end_headers()
-            self.wfile.write(b"<title>Garden ideas</title><h1>Garden ideas</h1>")
-
-        def log_message(self, *_): pass
-    server = HTTPServer(("127.0.0.1", 0), Page)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    def start():
+        if sys.platform == "darwin":
+            return subprocess.Popen(["open", "-a", "Safari", str(page)])
+        edge = next((e for root in ("ProgramFiles(x86)", "ProgramFiles") for e in [Path(os.environ.get(root, "")) / "Microsoft/Edge/Application/msedge.exe"] if e.exists()), None)
+        if not edge:
+            raise ValueError("Edge is missing")
+        return subprocess.Popen([str(edge), "--no-first-run", "--disable-features=msEdgeWelcomePage", f"--user-data-dir={folder / 'edge'}", page.as_uri()])
 
     def work():
-        apps, name = Apps(), None
+        apps, started = Apps(), None
         try:
-            webbrowser.open(f"http://127.0.0.1:{server.server_port}/")
-            end = time.monotonic() + 20
-            while not any("Garden ideas" in title for title, _ in apps.windows()[:1]) and time.monotonic() < end:
+            started = start()
+            end, front = time.monotonic() + 20, ("", "")
+            while "Garden ideas" not in front[0] and time.monotonic() < end:
                 time.sleep(0.2)
-            told.append("in front: {1} ({0})".format(*(apps.windows() or [("", "nothing")])[0]))
-            name = apps.windows()[0][1] if apps.windows() else None
+                front = apps.active()
+            told.append("in front: {1} ({0})".format(*front))
             time.sleep(1)
             began = time.perf_counter()
-            told.append(browser.carry_out({"what": "link"}, hands, apps.windows, clipboard, None))
+            told.append(browser.carry_out({"what": "link"}, hands, apps.active, clipboard, None))
             told.append(f"{(time.perf_counter() - began) * 1000:.0f} ms")
         except Exception as e:
             told.append(f"{type(e).__name__}: {e}")
-        with contextlib.suppress(Exception):
-            if name and "Cky" not in name:
-                told.append(apps.close(name.replace("\u200b", "")))
-    done = beside(work, app, 45)
-    server.shutdown()
-    return "; ".join(told + ["it took too long"] * (not done))
+        finally:  # whatever happened, or the test machine waits for the browser to end
+            with contextlib.suppress(Exception):
+                if sys.platform == "darwin":
+                    told.append(apps.close("Safari"))
+                elif started:
+                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(started.pid)], capture_output=True, timeout=10)
+                    told.append("Edge is closed.")
+    return "; ".join(told + ["it took too long"] * (not beside(work, app, 45)))
 
 
 def settings_pages() -> str:

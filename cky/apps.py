@@ -103,13 +103,27 @@ class Apps:
                 return
         self.open(target)
 
-    def windows(self) -> list[tuple[str, str]]:
-        """Title and app of each open window, front one first."""
+    def active(self, app: int | None = None) -> tuple[str, str]:
+        """Title and app of the window that gets the keys. It isn't always the first in the list: some windows stay on top of the others.
+        app: what our own pointer works in, which is a window on Windows and a program on a Mac."""
+        if not app and sys.platform == "win32":
+            from .windows_apps import _shared
+            app = _shared().GetForegroundWindow()
+        elif not app and sys.platform == "darwin":
+            from AppKit import NSWorkspace
+            front = NSWorkspace.sharedWorkspace().frontmostApplication()
+            app = front is not None and int(front.processIdentifier())
+        return next(iter(self.windows(app or -1)), ("", ""))
+
+    def windows(self, only: int | None = None) -> list[tuple[str, str]]:
+        """Title and app of each open window, front one first. only: just this window on Windows, or just those of this program on a Mac."""
         if sys.platform == "win32":
             from .windows_apps import open_windows
             # Windows ends a title with the name of the app. The name of the program itself is often a riddle, such as "applicationframehost".
-            out, called = [], {k.replace(" ", ""): k.title() for k in self.known}
-            for title, program, _ in open_windows():
+            out, called = [], {"windowsterminal": "Windows Terminal", "explorer": "File Explorer", **{k.replace(" ", ""): k.title() for k in self.known}}
+            for title, program, window in open_windows():
+                if only not in (None, window):
+                    continue
                 if re.match(r"[a-z]:\\", title, re.I):
                     title = title.rstrip("\\").rpartition("\\")[2] or title  # the last part of a path says enough
                 *rest, app = re.split(r" [-\u2013\u2014|] ", title)
@@ -122,7 +136,8 @@ class Apps:
             import Quartz as Q
             found = Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements, Q.kCGNullWindowID) or []
             return [(str(w.get("kCGWindowName") or ""), str(w.get("kCGWindowOwnerName") or "")) for w in found
-                    if w["kCGWindowLayer"] == 0 and w["kCGWindowOwnerPID"] != os.getpid() and w.get("kCGWindowOwnerName")]
+                    if w["kCGWindowLayer"] == 0 and w["kCGWindowOwnerPID"] != os.getpid() and w.get("kCGWindowOwnerName")
+                    and only in (None, w["kCGWindowOwnerPID"])]
         raise ValueError("this works on Windows and on a Mac only")
 
     def _running(self, target: str):

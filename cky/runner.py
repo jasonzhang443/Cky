@@ -158,7 +158,7 @@ class Runner:
         elif do == "folder":
             step["told"] = folders.carry_out(step, hands.check)
         elif do == "browser":
-            step["told"] = browser.carry_out(step, hands, self.apps.windows, self.selection and self.selection.clipboard, self.selection and self.selection.notes)
+            step["told"] = browser.carry_out(step, hands, self.apps.active, self.selection and self.selection.clipboard, self.selection and self.selection.notes)
             step["saved"] = step["what"] == "save"
         elif do == "arrange":
             step["was"] = arrange.carry_out(step, hands, self.apps)

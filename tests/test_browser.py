@@ -26,11 +26,13 @@ def test_the_rest_is_for_others(said):
     ("Garden ideas", "Google Chrome", "Garden ideas", "chrome"), ("Garden ideas and 3 more pages - Personal", "Microsoft\u200b Edge", "Garden ideas", "chrome"),
     ("Garden - Profile 1", "Microsoft Edge", "Garden", "chrome"), ("Garden ideas", "Mozilla Firefox", "Garden ideas", "firefox"), ("Garden ideas", "Safari", "Garden ideas", "safari")])
 def test_which_browser(title, app, page, kind):
-    assert browser.front([(title, app), ("x", "Notes")]) == (page, kind)
+    assert browser.front((title, app)) == (page, kind)
 
 
 class Pretend:
     """A browser with a clipboard."""
+    pointer = None
+
     def __init__(self, address):
         self.address, self.copied, self.pressed = address, "before", []
 
@@ -52,7 +54,7 @@ LONG = "https://example.org/a/1234567890123456"
 
 
 def do(what, pc, notes=None, app="Google Chrome"):
-    return browser.carry_out({"do": "browser", "what": what}, pc, lambda: [("Garden ideas", app)], pc, notes)
+    return browser.carry_out({"do": "browser", "what": what}, pc, lambda window: ("Garden ideas", app), pc, notes)
 
 
 def test_copies_the_link():
@@ -105,3 +107,23 @@ def test_finding_and_repeating():
 @pytest.mark.parametrize("said", ["copy the link to this page", "save this page for later", "remember this page", "go to the address bar"])
 def test_in_the_app(s, said):  # noqa: F811
     assert not s.learn(said)  # neither the notes, nor what is taught, nor copying from the screen takes it
+
+
+def test_it_asks_for_the_window_that_gets_the_keys():
+    pc, asked = Pretend(LONG), []
+    pc.pointer = SimpleNamespace(app=lambda: 77)
+    browser.carry_out({"what": "link"}, pc, lambda window: asked.append(window) or ("Garden ideas", "Safari"), pc, None)
+    assert asked == [77]
+
+
+def test_a_window_that_stays_on_top_is_not_the_active_one(monkeypatch):
+    import sys
+
+    from cky import apps
+    fake = SimpleNamespace(open_windows=lambda: [("Timer", "clock", 1), ("Garden - Google Chrome", "chrome", 2), ("x", "windowsterminal", 3)],
+                           _shared=lambda: SimpleNamespace(GetForegroundWindow=lambda: 2))
+    monkeypatch.setitem(sys.modules, "cky.windows_apps", fake)
+    monkeypatch.setattr(sys, "platform", "win32")
+    a = apps.Apps({"clock": "x"})
+    assert a.active() == ("Garden", "Google Chrome") and a.active(1) == ("Timer", "Clock") and a.active(9) == ("", "")
+    assert a.windows()[-1] == ("x", "Windows Terminal")

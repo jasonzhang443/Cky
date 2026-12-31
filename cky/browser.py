@@ -28,9 +28,9 @@ def steps(text: str, notes=None) -> list[dict] | None:
     return None
 
 
-def front(windows: list[tuple[str, str]]) -> tuple[str, str]:
+def front(window: tuple[str, str]) -> tuple[str, str]:
     """The page's title, and how the browser in front behaves. The same keys do other things in other apps."""
-    title, app = windows[0] if windows else ("", "")
+    title, app = window
     kind = NAMES.get(re.sub(r"[^a-z ]", "", app.lower().replace("\u200b", "")).strip())
     if not kind:
         raise ValueError("the window in front isn't a browser that I know")
@@ -38,8 +38,8 @@ def front(windows: list[tuple[str, str]]) -> tuple[str, str]:
     return re.sub(r" - (?:Google Chrome|Personal|Work|Profile \d+)$", "", title).strip(), kind
 
 
-def carry_out(step: dict, hands, windows, clipboard, notes) -> str:
-    title, kind = front(windows())
+def carry_out(step: dict, hands, active, clipboard, notes) -> str:
+    title, kind = front(active(hands.pointer.app() if hands.pointer else None))  # the window that the keys go to
     key = "cmd+" if sys.platform == "darwin" else "ctrl+"
     if step["what"] == "private":
         hands.press(key + "shift+" + ("p" if kind == "firefox" else "n"))
@@ -58,7 +58,7 @@ def carry_out(step: dict, hands, windows, clipboard, notes) -> str:
         while not (address := clipboard.text().strip()) and time.monotonic() < end:
             hands.wait(0.02)
         hands.press("escape")  # back to the page
-        if not URL.fullmatch(address):
+        if not (URL.fullmatch(address) or step["what"] == "link" and address.startswith("file://")):
             raise ValueError("this page has no address that I can copy")
         if step["what"] == "save":
             return notes.add(f"{title}: {address}" if title else address, link=True) + "\nSay “open the page I saved” to go back to it."
