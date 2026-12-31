@@ -4,7 +4,7 @@ import sys
 import threading
 import time
 
-from . import arrange, computer, folders, pages, rolling, selection
+from . import arrange, browser, computer, folders, pages, rolling, selection
 from .eye import BAR, Eye
 from .hands import Hands, Stopped
 
@@ -157,6 +157,9 @@ class Runner:
             step["told"] = self.selection.carry_out(step, self.apps and self.apps.open)
         elif do == "folder":
             step["told"] = folders.carry_out(step, hands.check)
+        elif do == "browser":
+            step["told"] = browser.carry_out(step, hands, self.apps.windows, self.selection and self.selection.clipboard, self.selection and self.selection.notes)
+            step["saved"] = step["what"] == "save"
         elif do == "arrange":
             step["was"] = arrange.carry_out(step, hands, self.apps)
         elif do == "roll":

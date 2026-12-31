@@ -77,10 +77,10 @@ class Notes:
         self._before = None
         return "Your notes are as they were before that."
 
-    def add(self, text: str) -> str:
+    def add(self, text: str, link: bool = False) -> str:
         self._changed = False
         text = text.strip()
-        if SECRET.search(text):
+        if SECRET.search(re.sub(r"https?://\S+", "", text) if link else text):  # the address of a page can have a long number in it
             raise ValueError("I don't keep passwords or card numbers")
         if len(text) > self.LONGEST:
             raise ValueError("that is too much for a note")
@@ -94,7 +94,7 @@ class Notes:
         text = " ".join(text.split())
         return text if len(text) <= most else text[:most].rsplit(" ", 1)[0] + " …"
 
-    def _find(self, words: str) -> list[dict]:
+    def find(self, words: str) -> list[dict]:
         wanted = [w for w in norm(words).split() if w not in SMALL] or norm(words).split()
         return [n for n in self.all if wanted and all(any(h.startswith(w) or len(h) > 3 and w == h + "s" for h in norm(n["text"]).split()) for w in wanted)]
 
@@ -132,13 +132,13 @@ class Notes:
             return self._tell(self.all[-1:])
         if (m := ABOUT.fullmatch(text)) and self.all:  # otherwise they are in another app
             what = m["what"] or m["what2"] or m["what3"]
-            return self._tell(found) if (found := self._find(what)) else f"I have no note about “{what}”."
+            return self._tell(found) if (found := self.find(what)) else f"I have no note about “{what}”."
         if CLEAR.fullmatch(text) and self.all:
             count = len(self.all)
             self._keep([])
             return f"I deleted your {count} note{'' if count == 1 else 's'}. Say “undo that” to get {'it' if count == 1 else 'them'} back."
         if (m := DROP.fullmatch(text)) and self.all:
-            found = self.all[-1:] if m["last"] else self._find(m["what"])
+            found = self.all[-1:] if m["last"] else self.find(m["what"])
             if not found:
                 return f"I have no note about “{m['what']}”."
             if len(found) > 1:
@@ -151,5 +151,5 @@ class Notes:
         """Typing a note where the person is writing. On one line, since a new line sends the message in many apps."""
         if not (m := TYPE.fullmatch(_plain(text))) or not self.all:
             return None
-        found = self.all[-1:] if m["last"] else self._find(m["what"])
+        found = self.all[-1:] if m["last"] else self.find(m["what"])
         return [{"do": "type", "text": " ".join(found[0]["text"].split())}] if len(found) == 1 else None

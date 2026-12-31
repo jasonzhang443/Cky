@@ -108,11 +108,13 @@ class Apps:
         if sys.platform == "win32":
             from .windows_apps import open_windows
             # Windows ends a title with the name of the app. The name of the program itself is often a riddle, such as "applicationframehost".
-            out = []
+            out, called = [], {k.replace(" ", ""): k.title() for k in self.known}
             for title, program, _ in open_windows():
+                if re.match(r"[a-z]:\\", title, re.I):
+                    title = title.rstrip("\\").rpartition("\\")[2] or title  # the last part of a path says enough
                 *rest, app = re.split(r" [-\u2013\u2014|] ", title)
                 if title != "Program Manager":  # the desktop itself
-                    out.append((title[:len(title) - len(app) - 3], app) if rest else (title, title if program.lower() == "applicationframehost" else program.capitalize()))
+                    out.append((title[:len(title) - len(app) - 3], app) if rest else (title, title if program.lower() == "applicationframehost" else called.get(_key(program).replace(" ", ""), program.capitalize())))
             return out
         if sys.platform == "darwin":
             import os

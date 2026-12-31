@@ -35,6 +35,7 @@ SHORTCUTS = {
     "page up": "pageup", "scroll to the top": "ctrl+home", "go to the top": "ctrl+home", "go to the tab": "ctrl+home",  # misheard
     "scroll to the bottom": "ctrl+end", "go to the bottom": "ctrl+end",
     "bookmark this page": "ctrl+d", "print this page": "ctrl+p", "reset the zoom": "ctrl+0", "hide everything else": "win+home",
+    "next match": "f3", "previous match": "shift+f3",
 }
 # Other ways to say a shortcut. The whole phrase must fit, so "undo the changes I made" still goes to the model.
 _THE = r"(?: (?:the|this|that|it|my))?"
@@ -47,6 +48,7 @@ VARIANTS = [(re.compile(p), said) for p, said in (
     (r"(?:open )?(?:a )?new tab", "new tab"), (r"(?:open )?(?:a )?new window", "new window"),
     (rf"(?:refresh|reload){_THE}(?: page)?", "refresh"), (r"go back(?: a page| one page)?", "go back"),
     (r"go forward(?: a page| one page)?", "go forward"),
+    (r"(?:find |go to |show )?(?:the )?(next|previous) (?:match|result|hit|one found)|find (next|previous)", "{} match"),
     (r"zoom (in|out)(?: a (?:little|bit|little bit))?", "zoom {}"),
     (r"(?:reset(?: the)? zoom|zoom reset|(?:normal|actual) size|zoom (?:back )?to (?:normal|100 ?(?:percent)?))", "reset the zoom"),
     (r"bookmark (?:this|the)(?: page| site| website| tab)?", "bookmark this page"),
@@ -70,7 +72,8 @@ TIMES = {"twice": 2, "two times": 2, "three times": 3, "four times": 4, "five ti
 MAC = {"redo": "cmd+shift+z", "go back": "cmd+[", "go forward": "cmd+]", "full screen": "ctrl+cmd+f",
        "delete the last word": "alt+backspace", "show desktop": "f11", "show the desktop": "f11", "take a screenshot": "cmd+shift+3",
        "scroll to the top": "cmd+up", "go to the top": "cmd+up", "go to the tab": "cmd+up", "scroll to the bottom": "cmd+down",
-       "go to the bottom": "cmd+down", "hide everything else": "cmd+alt+h"}
+       "go to the bottom": "cmd+down", "hide everything else": "cmd+alt+h",
+       "next match": "cmd+g", "previous match": "cmd+shift+g"}
 
 
 def mac_shortcuts() -> dict[str, str]:
@@ -119,6 +122,8 @@ def backwards(steps: list[dict]) -> list[dict] | None:
         return [{"do": "arrange", "place": s["place"], "back": s["was"]} for s in reversed(steps)]
     if len(steps) == 1 and steps[0].get("how") == "keep" and "was" in steps[0]:
         return [{"do": "selected", "how": "restore", "name": steps[0]["name"], "text": steps[0]["was"]}]
+    if len(steps) == 1 and steps[0].get("saved"):
+        return [{"do": "selected", "how": "take back", "what": "note"}]
     if len(steps) == 1 and steps[0].get("how") in ("list", "remind", "note"):
         return [{"do": "selected", "how": "take back", "what": steps[0]["how"]}] if steps[0].get("did") else None
     if all(s["do"] == "selected" and s.get("changed") for s in steps):
@@ -167,7 +172,10 @@ def _one(text: str, find_app, on_screen) -> list[dict] | None:
         return [{"do": "key", "keys": SHORTCUTS[low]}]
     for pattern, said in VARIANTS:
         if m := pattern.fullmatch(low):
-            return [{"do": "key", "keys": SHORTCUTS[said.format(*m.groups())]}]
+            return [{"do": "key", "keys": SHORTCUTS[said.format(*filter(None, m.groups()))]}]
+    if (m := re.fullmatch(r"(.+) (twice|\w+ times)", low)) and m[2] in TIMES and re.match(r"zoom|undo|redo|go (?:back|forward)|(?:go to |switch to )?(?:the )?(?:next|previous) (?:tab|match|result)|page|volume", m[1]):
+        once = _one(m[1], find_app, on_screen)
+        return [{**once[0], "times": once[0].get("times", 1) * TIMES[m[2]]}] if once and len(once) == 1 and once[0]["do"] == "key" else None
     if m := re.fullmatch(r"(?:go|switch) to (?:the )?tab (?:number )?([1-8])", low):
         return [{"do": "key", "keys": f"{'cmd' if sys.platform == 'darwin' else 'ctrl'}+{m[1]}"}]
     if m := re.fullmatch(r"(?:turn (?:it|the volume|the sound|the music) )(up|down)(?: (a little|a bit|a lot|more))?", low):
@@ -209,9 +217,10 @@ def _one(text: str, find_app, on_screen) -> list[dict] | None:
         return [{"do": "open", "target": "https://www.google.com/search?q=" + quote_plus(m[1])}]
     if m := re.fullmatch(r"search (?:on )?youtube for\s+(.+)", text, re.I):
         return [{"do": "open", "target": "https://www.youtube.com/results?search_query=" + quote_plus(m[1])}]
-    if m := re.fullmatch(r"(?:find|search for|look for)\s+(.+?)\s+(?:on|in) (?:this|the) (?:page|document)", text, re.I):
+    if m := (re.fullmatch(r"(?:find|search for|look for)\s+(?:the words?\s+)?(.+?)\s+(?:on|in) (?:this|the) (?:page|document)", text, re.I)
+             or re.fullmatch(r"search (?:this|the) (?:page|document) for\s+(?:the words?\s+)?(.+)|(?:find|search for|look for) the words?\s+(.+)", text, re.I)):
         return [{"do": "key", "keys": "cmd+f" if sys.platform == "darwin" else "ctrl+f"}, {"do": "wait", "seconds": 0.2},
-                {"do": "type", "text": m[1]}]
+                {"do": "type", "text": next(filter(None, m.groups())).strip("\"“”")}]
     if m := re.fullmatch(r"(?:open|launch|start)(?: up)?\s+(.+)", text, re.I):
         if find_app(m[1]):
             return [{"do": "open", "target": m[1]}]

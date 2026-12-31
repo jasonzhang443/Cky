@@ -58,6 +58,9 @@ Open a web page and try these one at a time:
 | "How much battery is left?", "How much storage is left?" | It answers at once. |
 | "Open the Bluetooth settings" | That page of your computer's settings opens. Also Wi-Fi, display, sound, storage, keyboard, printers and more. For a name that apps and websites use too, say "my computer's privacy settings". |
 | "What's on my clipboard?", "Clear the clipboard" | It shows the text on the bar, or empties the clipboard. Claude doesn't get to see it. |
+| "Copy the link to this page", "Save this page for later" | In a browser: the first puts the page's address on the clipboard, the second keeps it with your notes. "Open the page I saved" goes back to the last one, and "open the page I saved about gardens" finds an older one. |
+| "Find the word budget on this page" | It searches the page. "Next match" and "previous match" go on from there. |
+| "Go to the address bar", "Open a private window" | In a browser: Chrome, Edge, Safari, Firefox, Brave, Opera and Vivaldi. In other apps, nothing is pressed. |
 | "Print this page", "Bookmark this page", "Reset the zoom" | It presses the keys for that. Printing opens the print window, where you decide. |
 | "Lock the screen" | It locks the computer, as you would when you walk away. |
 | "Speak your answers" | From then on, it says Claude's answers out loud with your computer's own voice. It can't hear you while it speaks. To cut an answer short, press Escape twice. "Stop talking" turns this off, and "say that again" repeats the last answer. |

@@ -410,6 +410,53 @@ def closed(name: str) -> str:
     return "; ".join(told + ["it took too long"] * (not beside(work, app, 45)))
 
 
+def page_in_browser(hands) -> str:
+    """Opens a small page of our own in the usual browser, copies its link, and closes the browser. Only for test machines."""
+    import webbrowser
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from PySide6.QtWidgets import QApplication
+
+    from . import browser
+    from .apps import Apps
+    from .ui import borrowed
+    app, told = QApplication.instance() or QApplication([]), []
+    clipboard = borrowed(app)
+
+    class Page(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<title>Garden ideas</title><h1>Garden ideas</h1>")
+
+        def log_message(self, *_): pass
+    server = HTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def work():
+        apps, name = Apps(), None
+        try:
+            webbrowser.open(f"http://127.0.0.1:{server.server_port}/")
+            end = time.monotonic() + 20
+            while not any("Garden ideas" in title for title, _ in apps.windows()[:1]) and time.monotonic() < end:
+                time.sleep(0.2)
+            told.append("in front: {1} ({0})".format(*(apps.windows() or [("", "nothing")])[0]))
+            name = apps.windows()[0][1] if apps.windows() else None
+            time.sleep(1)
+            began = time.perf_counter()
+            told.append(browser.carry_out({"what": "link"}, hands, apps.windows, clipboard, None))
+            told.append(f"{(time.perf_counter() - began) * 1000:.0f} ms")
+        except Exception as e:
+            told.append(f"{type(e).__name__}: {e}")
+        with contextlib.suppress(Exception):
+            if name and "Cky" not in name:
+                told.append(apps.close(name.replace("\u200b", "")))
+    done = beside(work, app, 45)
+    server.shutdown()
+    return "; ".join(told + ["it took too long"] * (not done))
+
+
 def settings_pages() -> str:
     """Opens some pages of the computer's settings, tells the titles of their windows, and closes them. Only for test machines."""
     from PySide6.QtWidgets import QApplication
@@ -869,6 +916,8 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
                 lines.append(f"      hiding and closing {name}: {closed(name)}")
                 print(lines[-1], flush=True)
                 lines.append(f"      settings pages: {settings_pages()}")
+                print(lines[-1], flush=True)
+                lines.append(f"      a page in the browser: {page_in_browser(hands)}")
                 print(lines[-1], flush=True)
         if with_model:
             from . import account

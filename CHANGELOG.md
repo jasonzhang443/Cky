@@ -2,6 +2,13 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.39.0
+- In a browser: "Copy the link to this page" puts the page's address on the clipboard. "Save this page for later" keeps it with your notes, and "Open the page I saved" or "Open the page I saved about gardens" goes back to it. "Go to the address bar" and "Open a private window" work too. Cky first checks that a browser is in front, and otherwise presses nothing.
+- "Search this page for budget" and "Find the word budget" work like "Find budget on this page", and "Next match" and "Previous match" go on from there.
+- "Zoom in three times", "Go back twice" and the like repeat a command at once, without Claude.
+- "What windows are open?" shows apps by their proper names on Windows, and only the last part of a file path.
+- Copying, saving, the private window and finding were tried in Chromium on Linux. Nothing here has been tried on a real Mac or PC yet.
+
 ## 0.38.0
 - With more than one screen: "Move this window to the other screen", "Move Slack to the left monitor". The window keeps its size if it fits, a window that filled the screen fills the new one, and "Undo that" brings it back.
 - "What windows are open?" lists them on the bar, by app. Claude is not given the list.
