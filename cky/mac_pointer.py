@@ -74,7 +74,7 @@ class Pointer:
         end = time.monotonic() + 0.6
         while (self.front() != pid or ours and self._keys_go_to() != pid) and time.monotonic() < end:
             time.sleep(0.02)
-        if self.front() != pid or ours and self._keys_go_to() == os.getpid():
+        if self.front() != pid or ours and self._keys_go_to() in (None, os.getpid()):
             raise ValueError("the app being worked in did not come to the front, so nothing was typed")
 
     @classmethod

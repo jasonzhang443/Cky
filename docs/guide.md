@@ -45,6 +45,7 @@ Open a web page and try these one at a time:
 | "Make this uppercase", "Turn this into a bullet list", "Sort these lines", "Count the words", "Google this" | It does that with the text you have selected. Only "Google this" sends it anywhere: to Google, as a search. "Undo that" takes a change back, and your clipboard stays as it was. |
 | "Start a stopwatch", "How long has it been?", "Stop the stopwatch" | It times you, and tells you the time. |
 | "Flip a coin", "Roll two dice", "Pick a number between 1 and 50", "Choose between pizza and sushi" | It picks for you. |
+| "Save this as my address", then "Insert my address" | It keeps the text you have selected and pastes it wherever you are typing. "What have I saved?" lists these texts, and "forget my address" removes one. They stay on your computer. |
 | "Add up these numbers", "What's the average of these?", "Calculate this" | The same for selected numbers and sums. Dates, times and percentages are left out. "Type the answer" then writes the result where you are typing. |
 | "Read the selection to me", "Paste without formatting" | It reads the selected text out loud, or pastes only the words of what you copied. |
 | "Copy the text on this page" | The text you can see goes to the clipboard, in paragraphs. "Copy everything on the screen" takes the menus too. |

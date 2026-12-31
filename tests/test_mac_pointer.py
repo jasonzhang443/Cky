@@ -55,3 +55,11 @@ def test_types_nothing_into_our_own_window(pointer):
     has.obeys = False
     with pytest.raises(ValueError, match="nothing was typed"):
         p.focus()
+
+
+def test_types_nothing_when_nobody_takes_the_keyboard(pointer, monkeypatch):
+    p, has = pointer
+    first = iter([os.getpid()])
+    monkeypatch.setattr(type(p), "_keys_go_to", classmethod(lambda cls: next(first, None)))
+    with pytest.raises(ValueError, match="nothing was typed"):
+        p.focus()

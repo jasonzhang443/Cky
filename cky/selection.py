@@ -109,6 +109,7 @@ class Selection:
         self.clipboard, self.hands = clipboard, hands  # with take(), give(text), and back(kept)
         self.quick = None                    # keeps a result, for "type the answer" (quick.py)
         self.read = None                     # reads a text out loud (reading.py)
+        self.snippets = None                 # texts that are kept under a name (snippets.py)
         self._lock, self._owed = threading.Lock(), None  # what belongs on the clipboard, and what is on it
         self._giving = None                  # the thread that gives it back
 
@@ -140,6 +141,18 @@ class Selection:
         """Does it, and gives what to tell."""
         from .quick import figures, shown  # here, as that needs commands.py, which needs this
         self.finish()
+        if step["how"] == "restore":
+            return self.snippets.restore(step["name"], step["text"])
+        if step["how"] == "insert":
+            if (text := self.snippets.all.get(step["name"])) is None:
+                raise ValueError(f"your {step['name']} is no longer saved")
+            self._paste(text, self.clipboard.take())
+            step["changed"] = True
+            return "Done."
+        if step["how"] == "keep" and step["copied"]:
+            if not (text := self.clipboard.text()).strip():
+                raise ValueError("there is no text on the clipboard")
+            return self.snippets.keep(step, text)
         if step["how"] == "plain":
             if not (text := self.clipboard.text()):
                 raise ValueError("there is no text on the clipboard")
@@ -155,6 +168,8 @@ class Selection:
             if not text.strip():
                 raise ValueError("no text is selected. Select some, then say it again")
             how = step["how"]
+            if how == "keep":
+                return self.snippets.keep(step, text)
             if how == "count":
                 words, letters = len(re.findall(r"\S*\w\S*", text)), len(text.strip())
                 return f"{words:,} word{'' if words == 1 else 's'} and {letters:,} character{'' if letters == 1 else 's'}."

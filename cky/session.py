@@ -30,6 +30,7 @@ class Session:
         self.numbers = None              # numbers on what can be clicked (numbers.py)
         self.reading = None              # reads the screen out loud (reading.py)
         self.quick = None                # sums, units and dates (quick.py)
+        self.snippets = None             # texts kept under a name (snippets.py)
         self.lists = None                # shopping and other lists (lists.py)
         self.copying = None              # copies what can be seen (copying.py)
         self.timers = None               # timers and reminders (timers.py)
@@ -125,9 +126,10 @@ class Session:
                 text = text if steps else "Undo the last thing that was done for me, and only that."
             else:
                 picked = self.numbers.steps(text) if self.numbers else None
-                picked = picked or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None) or computer.steps(text) or rolling.steps(text)
+                kept = self.snippets.steps if self.snippets else lambda part: None
+                picked = picked or kept(text) or (self.quick.steps(text) if self.quick else None) or (self.lists.steps(text) if self.lists else None) or computer.steps(text) or rolling.steps(text)
                 steps = picked or self._last if picked or said in commands.AGAIN else commands.parse(text, self.runner.apps.find,
-                                                                                  lambda words: len(self.runner.eye.scene.matches(words)), computer.steps)
+                                                                                  lambda words: len(self.runner.eye.scene.matches(words)), lambda part: computer.steps(part) or kept(part))
             if not steps and self.numbers:
                 steps = self.numbers.choose(text)
                 if isinstance(steps, str):  # it has put numbers on what could be meant
@@ -291,7 +293,7 @@ class Session:
                 self._can_take_back("lists")
             return True
         try:
-            done = self.taught.said(text)
+            done = (self.snippets.said(text) if self.snippets else None) or self.taught.said(text)
         except (ValueError, OSError) as e:
             done = str(e)
         if done is None and self.quick and not self.working and (answer := self.quick.said(text)):

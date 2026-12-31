@@ -29,6 +29,7 @@ from .runner import Runner
 from .selection import Selection
 from .session import Session
 from .settings_window import SettingsWindow
+from .snippets import Snippets
 from .speaker import Speaker
 from .taught import Taught
 from .timers import Timers
@@ -80,6 +81,7 @@ def main() -> int:
     session.copying = Copying(eye.scene, Clipboard(app.clipboard()).put)
     runner.selection = Selection(borrowed(app), hands)
     runner.selection.quick = session.quick
+    session.snippets = runner.selection.snippets = Snippets(data_dir() / "snippets.json")
     app.aboutToQuit.connect(runner.selection.settle)
     session.lookout = Lookout(eye.scene, session.spotted)
     ui.beep.connect(app.beep)

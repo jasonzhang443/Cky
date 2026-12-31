@@ -64,8 +64,8 @@ def work(monkeypatch):
     app = QApplication.instance() or QApplication([])
     borrowed = Borrowed(app.clipboard())
 
-    def run(selected, how, opened=None, **more):
-        hands, step, got = Hands(borrowed, selected), {"do": "selected", "how": how}, []
+    def run(selected, how, opened=None, step=None, **more):
+        hands, step, got = Hands(borrowed, selected), {"do": "selected", "how": how, **(step or {})}, []
 
         selection = Selection(borrowed, hands)
         for name, value in more.items():

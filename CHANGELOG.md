@@ -2,6 +2,12 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.32.0
+- Save texts that you use often: select one and say "Save this as my address". Then "Insert my address" pastes it wherever you are typing, with its line breaks. "Save what I copied as my signature" works too.
+- "What have I saved?" lists them, "What's my address?" shows one, and "Forget my address" removes it. They stay in a file on your computer, and Claude is not told what is in them. Passwords and card numbers are not kept.
+- Mac: if no app has the keyboard, Cky types nothing and says so.
+- Changing selected text works on Macs: with 0.31.1, "hello" became "HELLO" in TextEdit on test Macs with macOS 15 and 26. The notes for 0.31.1 still said that it didn't. Saved texts have not been tried on a real Mac or PC yet.
+
 ## 0.31.1
 - Mac: when one of Cky's own windows has the keyboard, Cky now gives way to your app first, as newer versions of macOS want it. In a test of 0.31.0 the check for this did not help.
 - Selecting all and copying with the shortcut keys worked in TextEdit on a test Mac (macOS 15). So the earlier failure seems to have been in the self-test's own window. Changing selected text is now tried in TextEdit too; that is not confirmed yet.
