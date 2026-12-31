@@ -4,7 +4,7 @@ Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unl
 
 ## 0.37.0
 - Notes by voice: "Take a note: the spare key is with Ada", or "Make a note of this" for the text you have selected. "Read my notes", "What did I note yesterday?" and "Find my note about the key" show them on the bar, "Type my last note" writes one where you are typing, and "Delete my last note" removes it. "Undo that" brings it back. Notes stay in a file on your computer, and Claude is not given them.
-- On Windows, a page of the computer's settings could open behind other windows. Cky now brings it to the front.
+- On Windows, Cky now makes sure that a page of the computer's settings comes to the front when it opens.
 - Neither has been tried on a real Mac or PC yet.
 
 ## 0.36.1

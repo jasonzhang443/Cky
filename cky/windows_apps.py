@@ -173,7 +173,7 @@ def settings_window() -> int | None:
 
 
 def settings_to_front(stopped=lambda: False, wait_s: float = 4) -> bool:
-    """Windows can open the settings behind the other windows, when a program in the background asks for them."""
+    """Windows does not promise to put a window in front that a program in the background asks for."""
     end = time.monotonic() + wait_s
     while time.monotonic() < end and not stopped():
         if window := settings_window():
