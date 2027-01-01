@@ -851,12 +851,14 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
         note(True, "dictation, corrected by voice", corrected(r, hands, window, "Ada LÖVE 42"))
         r.run([{"do": "type", "text": "🚀"}])
         try:
-            window.expect("text", "Ada LÖVE 42🚀")
+            began = time.perf_counter()
+            window.expect("text", "Ada LÖVE 42🚀", timeout=30)  # the first one can take a window seconds to show, while it loads the font
+            took = time.perf_counter() - began
         except AssertionError:
             lines.append(f"      after the lost emoji: {emoji(hands, window)}")
             print(lines[-1], flush=True)
             raise
-        note(True, "typing an emoji")
+        note(True, "typing an emoji", f"the window had it after {took:.1f} s")
         if os.environ.get("CI") and sys.platform == "win32":
             lines.append(f"      emoji, 20 each way: {emoji(hands, window)}")
             print(lines[-1], flush=True)
@@ -879,6 +881,7 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
                     lines.append(f"      {told}")
                     print(lines[-1], flush=True)
                 r.run([{"do": "click", "target": "Full name"}])  # the practice window has the keyboard again
+            step = "click here"  # that one is meant to use the person's own pointer
             lines.append(f"      everyday commands: {everyday(r, hands, window)}")
             print(lines[-1], flush=True)
         step = "a button"
@@ -893,7 +896,7 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
         if hands.pointer:
             now = tuple(hands.mouse.position)
             # Fields and buttons must never need the person's pointer. Scrolling may, for an instant.
-            note(max(abs(a - b) for a, b in zip(start, now)) < 2 and set(borrowed) <= {"scrolling"},
+            note(max(abs(a - b) for a, b in zip(start, now)) < 2 and set(borrowed) <= {"scrolling", "click here"},
                  "your own pointer was left alone",
                  f"from {start[0]:.0f},{start[1]:.0f} to {now[0]:.0f},{now[1]:.0f}, "
                  f"borrowed for: {', '.join(borrowed) or 'nothing'}")
