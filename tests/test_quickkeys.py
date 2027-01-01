@@ -93,3 +93,17 @@ def test_a_click_goes_where_the_mouse_is():
     runner.hands, runner.eye, runner.on_step, runner.before_click = hands, eye, lambda step: None, lambda x, y: None
     runner._step({"do": "click", "here": True, "button": "right"}, True)
     assert clicks == [(40, 50, "right", 1, "")]
+
+
+@pytest.mark.parametrize("hold", ["", "shift"])
+def test_a_click_where_the_mouse_is_is_a_real_one(monkeypatch, hold):
+    """Pressing a text field for the person would only give it the keyboard, and leave the cursor where it was."""
+    from cky.hands import Hands
+    asked, real = [], []
+    hands = Hands.__new__(Hands)
+    hands.pointer = types.SimpleNamespace(click=lambda *a: asked.append(a) or False)
+    hands.glide, hands.on_tap, hands._borrow = lambda x, y: None, lambda: None, lambda act: act()
+    hands._click = lambda *a: real.append(a)
+    hands.click(4, 5, hold=hold, here=True)
+    assert real == [(4, 5, "left", 1, hold)]
+    assert asked == [(4, 5, "left", 1, hold or "here", False)]  # it is told of the window, and presses nothing itself

@@ -559,11 +559,16 @@ def everyday(runner, hands, window) -> str:
     def here():
         fresh()
         field = runner.eye.wait_for("one two three", 5, hands.stop)[0]
-        hands.mouse.position = (field.x, field.y)
         say("select all")
         window.expect("selected", "13", timeout=3)
-        say("Click here")
-        window.expect("selected", "0", timeout=3)
+        was = tuple(hands.mouse.position)
+        hands.mouse.position = (field.x, field.y)
+        try:
+            time.sleep(0.1)
+            say("Click here")
+            window.expect("selected", "0", timeout=3)
+        finally:
+            hands.mouse.position = was
 
     def dark():
         system = computer.here()
@@ -577,6 +582,17 @@ def everyday(runner, hands, window) -> str:
                     time.sleep(0.05)
         finally:
             system.set_dark(was)
+    _, front = whose() if sys.platform in ("win32", "darwin") else (None, lambda: window.pid)
+    if front() != window.pid:
+        told.append("the practice window did not have the keyboard at first")
+        try:
+            runner.run([{"do": "click", "target": "Full name", "real": True}])
+        except Exception as e:
+            told.append(f"a real click did not work: {type(e).__name__}: {e}")
+        end = time.monotonic() + 3
+        while front() != window.pid and time.monotonic() < end:
+            time.sleep(0.05)
+        told.append(f"after a real click it {'has' if front() == window.pid else 'does NOT have'} it")
     for name, work in (("last word", last_word), ("start and end of the line", line), ("delete this line", gone), ("click here", here), ("dark mode and back", dark)):
         tried(name, work)
     told += [computer.said(q) or "no answer" for q in ("what computer is this", "how long has this computer been on", "am I online")]

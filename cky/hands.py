@@ -200,11 +200,14 @@ class Hands:
             else:
                 self.keys.type(ch)
 
-    def click(self, x, y, button="left", count=1, hold="", real=False, control=False):
+    def click(self, x, y, button="left", count=1, hold="", real=False, control=False, here=False):
+        """here: exactly where the person's own pointer is. Then it is a real click, which also moves the cursor in a text."""
         if self.pointer:
             self.glide(x, y)
             self.on_tap()
-            if real or not self.pointer.click(x, y, button, count, hold, control):
+            if here:  # a held key keeps it from pressing the control itself, but it still finds the window to work in
+                self.pointer.click(x, y, button, count, hold or "here", False)
+            if real or here or not self.pointer.click(x, y, button, count, hold, control):
                 self._borrow(lambda: self._click(x, y, button, count, hold))
             return
         self._click(x, y, button, count, hold)

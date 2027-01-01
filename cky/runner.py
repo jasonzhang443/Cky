@@ -125,7 +125,7 @@ class Runner:
             x, y = self._place(None, *hands.mouse.position) if step.get("here") else self._place(step.get("target"), step.get("x"), step.get("y"))
             self.before_click(x, y)
             hands.click(x, y, step.get("button", "left"), int(step.get("count", 1)), step.get("hold", ""),
-                        real=step.get("real", False), control=self._kind not in ("text", BAR))
+                        **{"here": True} if step.get("here") else {"real": step.get("real", False), "control": self._kind not in ("text", BAR)})
         elif do == "move":
             hands.move(*self._place(step.get("target"), step.get("x"), step.get("y")))
         elif do == "drag":
