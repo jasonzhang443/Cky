@@ -62,6 +62,13 @@ Open a web page and try these one at a time:
 | "Find the word budget on this page" | It searches the page. "Next match" and "previous match" go on from there. |
 | "Go to the address bar", "Open a private window" | In a browser: Chrome, Edge, Safari, Firefox, Brave, Opera and Vivaldi. In other apps, nothing is pressed. |
 | "Print this page", "Bookmark this page", "Reset the zoom" | It presses the keys for that. Printing opens the print window, where you decide. |
+| "Make this bold", "Underline this", "Delete this line", "Go to the end of the line" | It presses the keys for that where you are typing. Also "select the last word", "next word" and "go to the beginning of the document". |
+| "Click here", "Right-click here" | It clicks where your mouse is. |
+| "Open my history", "Show my bookmarks" | In a browser. Also the downloads page, the page's source and the developer tools. |
+| "Take a screenshot", "Take a screenshot of part of the screen", "Open my last screenshot" | For a part, you draw a box around it. |
+| "Show all my windows", "Go back to the last app", "Open the emoji picker", "Next slide" | It does that at once. |
+| "What's the weather in Paris tomorrow?" | It opens Google's weather in your browser. |
+| "Stop listening" | It turns the microphone off. Click the dot on the bar to turn it on again. |
 | "Lock the screen" | It locks the computer, as you would when you walk away. |
 | "Speak your answers" | From then on, it says Claude's answers out loud with your computer's own voice. It can't hear you while it speaks. To cut an answer short, press Escape twice. "Stop talking" turns this off, and "say that again" repeats the last answer. |
 | "What's 15% of 240?" | It answers at once, without Claude. "Times 3" goes on with the result, and "type the answer" writes it where you are typing. Units and dates work too: "10 miles in kilometers", "a 20% tip on 45", "how many days until Friday?", "what time is it?". |

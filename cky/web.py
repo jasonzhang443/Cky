@@ -61,6 +61,10 @@ def _search(where: str, words: str) -> list[dict]:
     return _open(where + (quote(unquote_plus(words), safe="") if where.endswith("/") else words))
 
 
+WEATHER = re.compile(r"(?:what(?:'s|’s| is| will)|how(?:'s|’s| is)|show me) (?:the )?weather(?: (?:like|be|be like|going to be|going to be like|forecast))*(?: (?:in|at|for) (?!the (?:text|article|picture))(?P<where>[\w .'-]+?))??"
+                     r"(?: (?:on )?(?P<when>today|tonight|tomorrow|this weekend|this week|next week))?", re.I)
+
+
 def _open(url: str) -> list[dict]:
     return [{"do": "open", "target": url}]
 
@@ -76,6 +80,8 @@ def steps(text: str, find_app=lambda name: None) -> list[dict] | None:
     text = re.sub(r"\s+", " ", text.strip().rstrip(".!?").strip())
     if m := OPEN.fullmatch(text):
         return _open(SITES[m["s"].lower()][0])
+    if m := WEATHER.fullmatch(text):
+        return _search("https://www.google.com/search?q=", quote_plus(" ".join(filter(None, ("weather", m["where"], m["when"])))))
     if m := CREATE.fullmatch(text):
         return _open(NEW[m["k"].lower()])
     if m := WAY.fullmatch(text):

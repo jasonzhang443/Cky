@@ -22,6 +22,7 @@ TRASH = re.compile(rf"{_OPEN} (?:my |the )?(?:trash|recycle bin|bin|trash can)(?
 _NEW = r"(?:last|latest|newest|most recent)"
 NEWEST = re.compile(rf"(?P<how>open|show me|show|find|where is|where's)(?: up)? (?:(?:my|the) {_NEW} download(?:ed file)?|(?:my|the) {_NEW} (?:file|thing) (?:that )?i(?:'ve| have)? downloaded"
                     r"|(?:what|the file|the thing) i just downloaded|the file i downloaded last)", re.I)
+SCREENSHOT = re.compile(rf"(?P<how>open|show me|show|find|where is|where's)(?: up)? (?:my|the) (?:{_NEW} screenshot|screenshot i just took)", re.I)
 HALF = {".crdownload", ".part", ".partial", ".download", ".tmp", ".opdownload"}  # still on its way
 # Only these are opened. All else, such as programs, installers, scripts and archives, is shown in its folder.
 SAFE = {".pdf", ".txt", ".md", ".rtf", ".csv", ".doc", ".docx", ".odt", ".pages", ".xls", ".xlsx", ".ods", ".numbers", ".ppt", ".pptx", ".odp", ".key", ".epub",
@@ -52,6 +53,8 @@ def steps(text: str) -> list[dict] | None:
             return [{"do": "folder", "file": str(_found[n - 1]), "open": not (m["how"] or "").lower().startswith("show")}]
     if m := FOLDER.fullmatch(text):
         return [{"do": "folder", "name": NAMES[(m["a"] or m["b"] or m["c"]).lower().removesuffix("s")]}]
+    if m := SCREENSHOT.fullmatch(text):
+        return [{"do": "folder", "name": "Screenshots", "newest": "open" if m["how"].lower() == "open" else "show"}]
     if TRASH.fullmatch(text):
         return [{"do": "folder", "name": "Trash"}]
     if m := NEWEST.fullmatch(text):
@@ -66,6 +69,20 @@ def where(name: str) -> Path:
     kind = {"Downloads": places.DownloadLocation, "Documents": places.DocumentsLocation, "Desktop": places.DesktopLocation, "Pictures": places.PicturesLocation,
             "Music": places.MusicLocation, "Movies": places.MoviesLocation, "Home": places.HomeLocation}[name]
     return Path(QStandardPaths.writableLocation(kind))
+
+
+def newest_screenshot() -> Path | None:
+    """Windows has a folder for them. A Mac puts them on the desktop, unless it was told otherwise, under a name in its own language."""
+    if sys.platform == "win32":
+        folder = where("Pictures") / "Screenshots"
+        return newest(folder) if folder.is_dir() else None
+    folder, named = where("Desktop"), re.compile(r"(?:screen ?shot|bildschirmfoto|capture d.écran|captura de pantalla|schermata|schermafbeelding|screenshot)\b.*\.(?:png|jpe?g|heic)", re.I)
+    if sys.platform == "darwin":
+        told = subprocess.run(["defaults", "read", "com.apple.screencapture", "location"], capture_output=True, text=True, timeout=5).stdout.strip()
+        folder = Path(told).expanduser() if told and Path(told).expanduser().is_dir() else folder
+    with os.scandir(folder) as found:
+        mine = [Path(one.path) for one in found if named.fullmatch(one.name)]
+    return max(mine, key=lambda f: f.stat().st_mtime, default=None)
 
 
 def newest(folder: Path) -> Path | None:
@@ -180,6 +197,12 @@ def carry_out(step: dict, check=lambda: None) -> str:
     if name == "Trash":
         _open("shell:RecycleBinFolder" if sys.platform == "win32" else str(Path.home() / (".Trash" if sys.platform == "darwin" else ".local/share/Trash/files")))
         return "Here is the Recycle Bin." if sys.platform == "win32" else "Here is the Trash."
+    if name == "Screenshots":
+        try:
+            file = newest_screenshot()
+        except PermissionError as e:
+            raise ValueError("I may not look where the screenshots are. Allow it in System Settings, under Privacy & Security, Files and Folders") from e
+        return _bring(file, step["newest"] == "open") if file else "I found no screenshot."
     folder = where(name)
     if not folder.is_dir():
         raise ValueError(f"there is no {name} folder")

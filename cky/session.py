@@ -5,7 +5,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import arrange, browser, commands, computer, day, pages, rolling, selection
+from . import arrange, browser, commands, computer, day, pages, quickkeys, rolling, selection
 from .dictation import HOW, Dictation, asks_to_start
 from .hands import Stopped
 
@@ -40,6 +40,7 @@ class Session:
         self.shut = False                # true while nothing may be asked at all (guard.py)
         self.dictation = None            # while what is said gets typed
         self.on_dictation = lambda on: None  # tells the microphone
+        self.on_deaf = lambda: None          # turns it off
         self.brain = None
         self.is_busy = False
         self._lock = threading.RLock()
@@ -266,6 +267,15 @@ class Session:
             self.ui.said(text)
             self.ui.reply("Claude can see pictures on your screen while it works." if said in commands.PICTURES_ON else
                           "Claude no longer gets pictures, only words. Say “you can see pictures” to change that.")
+            return True
+        if quickkeys.DEAF.fullmatch(said):
+            self.ui.said(text)
+            self.ui.reply("The microphone is off. Click the dot on the bar to turn it on again.")
+            self.on_deaf()
+            return True
+        if (answer := quickkeys.small_talk(said)) and not self.taught.meaning(text):  # someone may have taught us what to do in the morning
+            self.ui.said(text)
+            self.reply(answer)
             return True
         if self.notes and (done := self._note_said(text)):  # before the others, as a note can be about anything
             self.ui.said(text)

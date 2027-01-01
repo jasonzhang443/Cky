@@ -2,6 +2,18 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.41.0
+Many more everyday commands now work at once, without Claude:
+- While writing: "Make this bold", "Underline this", "Select the last word", "Delete this line", "Go to the end of the line".
+- "Click here", "Double-click" and "Right-click here" click where your mouse is.
+- In a browser: "Open my history", "Show my bookmarks", "Open the downloads page", "View source", "Refresh without cache".
+- "Take a screenshot of part of the screen", "Record my screen" and "Open my last screenshot".
+- "Show all my windows", "Go back to the last app", "Quit this app", "Open the start menu", "Open Spotlight", "Open the emoji picker", "Next slide", "Lower the volume", "Press the down arrow three times".
+- "What's the weather in Paris tomorrow?" opens Google's weather in your browser.
+- "Stop listening" turns the microphone off. "Hello", "Thank you" and "Good morning" get a short answer, unless you taught Cky to do something else then.
+- Copying a page's link waits longer for slow computers.
+- The new commands have not been tried on a real Mac or PC yet.
+
 ## 0.40.0
 - Focus sessions: "Start a focus session" gives you 25 minutes of work and a 5 minute break, four times over, and tells you when each part begins. "Focus for 50 minutes" or "Start a 45 minute focus session with 10 minute breaks" change the lengths. "Skip the break" and "Stop the focus session" work too. A session goes on after Cky is restarted.
 - "What's on today?" tells the reminders that are still to come and your to-do list. It doesn't know your calendar.

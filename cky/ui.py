@@ -357,6 +357,7 @@ class Bridge(QObject):
     look = Signal(object)
     watching = Signal(bool)
     dictate = Signal(bool)
+    deaf = Signal()
     settings = Signal(bool)
     in_the_way = Signal()
     escaped = Signal()

@@ -221,6 +221,8 @@ def main() -> int:
 
     session.on_dictation = ui.dictate.emit
     ui.dictate.connect(dictate)
+    session.on_deaf = ui.deaf.emit
+    ui.deaf.connect(lambda: voice.set_on(False))
 
     def voice_state(state, detail):
         if state == "lost":

@@ -7,7 +7,7 @@ import re
 import sys
 from urllib.parse import quote_plus
 
-from . import NAME, arrange, folders, inserts, selection, web
+from . import NAME, arrange, folders, inserts, quickkeys, selection, web
 
 # The app's name, Cky, and what speech recognition writes for it. Real words count only after "hey" or before a pause.
 CALLED = re.compile(r"^(?:(?:hey|ok|okay)[\s,]+(?:cky|c\.? ?k\.? ?y|sky|kai|kye|ski)|cky|c\.? ?k\.? ?y|sky(?=[,.!]))\b[\s,.!]*", re.I)
@@ -130,6 +130,8 @@ def backwards(steps: list[dict]) -> list[dict] | None:
         return [{"do": "key", "keys": SHORTCUTS["undo"], "times": len(steps)}]
     if all(s["do"] in ("volume", "mute") and "was" in s for s in steps):
         return [{"do": "volume", "level": s["was"]} if s["do"] == "volume" else {"do": "mute", "on": s["was"]} for s in reversed(steps)]
+    if [s.get("keys", "").split("+")[-1] for s in steps[1:]] in (["end", "backspace"], ["right", "backspace"]) and "shift" in steps[1]["keys"]:  # a deleted line
+        return [{"do": "key", "keys": SHORTCUTS["undo"]}]
     edit = lambda s: s["do"] == "type" or s["do"] == "key" and s["keys"].replace("cmd+", "ctrl+").replace("alt+", "ctrl+") in _EDITS
     if all(map(edit, steps)):  # one undo for each, since most apps take back typing in one go
         return [{"do": "key", "keys": SHORTCUTS["undo"], "times": len(steps)}]
@@ -173,6 +175,8 @@ def _one(text: str, find_app, on_screen) -> list[dict] | None:
     for pattern, said in VARIANTS:
         if m := pattern.fullmatch(low):
             return [{"do": "key", "keys": SHORTCUTS[said.format(*filter(None, m.groups()))]}]
+    if keys := quickkeys.steps(low):
+        return keys
     if (m := re.fullmatch(r"(.+) (twice|\w+ times)", low)) and m[2] in TIMES and re.match(r"zoom|undo|redo|go (?:back|forward)|(?:go to |switch to )?(?:the )?(?:next|previous) (?:tab|match|result)|page|volume", m[1]):
         once = _one(m[1], find_app, on_screen)
         return [{**once[0], "times": once[0].get("times", 1) * TIMES[m[2]]}] if once and len(once) == 1 and once[0]["do"] == "key" else None
@@ -182,6 +186,8 @@ def _one(text: str, find_app, on_screen) -> list[dict] | None:
         return [{"do": "key", "keys": f"volume{m[1]}", "times": {"a little": 2, "a bit": 2, "a lot": 10}.get(m[2], 5)}]
     if low in ("louder", "quieter"):
         return [{"do": "key", "keys": "volumeup" if low == "louder" else "volumedown", "times": 5}]
+    if m := re.fullmatch(r"(lower|decrease|reduce|raise|increase) (?:the |my )?(?:volume|sound)", low):
+        return [{"do": "key", "keys": "volumeup" if m[1] in ("raise", "increase") else "volumedown", "times": 5}]
     if m := re.fullmatch(r"(?:turn (?:the |it )?)?(?:volume )?(up|down)(?: the volume)?", low):
         if "volume" in low:
             return [{"do": "key", "keys": f"volume{m[1]}", "times": 5}]
@@ -198,6 +204,7 @@ def _one(text: str, find_app, on_screen) -> list[dict] | None:
         keys = m[1]
         for spoken, name in SPOKEN_KEYS.items():
             keys = re.sub(rf"\b{spoken}\b", name, keys)
+        keys = re.sub(r"\b(up|down|left|right) arrow\b|\barrow (up|down|left|right)\b", lambda a: a[1] or a[2], keys)
         keys = re.sub(r"\s*(?:\+|\bplus\b|\s)\s*", "+", keys.strip())
         from .hands import parse_combo
         try:
