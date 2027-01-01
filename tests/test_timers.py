@@ -185,3 +185,86 @@ def test_a_damaged_file_does_no_harm(tmp_path, kept):
     (tmp_path / "t.json").write_text(json.dumps([{"at": NOON_ISH + 9e5, "what": "x", "kind": "reminder", **kept}]))
     for t in Timers(tmp_path / "t.json", lambda text: False, lambda: NOON_ISH)._all:
         assert t.get("every", 60) >= 60 and not t.get("days")
+
+
+class Later:
+    """A clock that can be moved."""
+    at = NOON_ISH
+
+    def __call__(self):
+        return self.at
+
+
+@pytest.fixture
+def clocked(tmp_path):
+    now, told = Later(), []
+    t = Timers(tmp_path / "timers.json", lambda text: told.append(text), now)
+    yield t, now, told
+    t._all = []
+
+
+@pytest.mark.parametrize("words, work, rest", [
+    ("Start a focus session.", 1500, 300), ("start a pomodoro", 1500, 300), ("Focus for 50 minutes", 3000, 300), ("start a 45 minute focus session", 2700, 300),
+    ("start a focus session for an hour with 10 minute breaks", 3600, 600), ("help me focus for half an hour", 1800, 300)])
+def test_focus_sessions_are_understood(timers, words, work, rest):
+    assert "of focus, then a break of" in timers.said(words)
+    f, = (t["focus"] for t in timers._all)
+    assert (f["work"], f["rest"], f["round"], f["resting"]) == (work, rest, 1, False)
+
+
+@pytest.mark.parametrize("words", ["focus the search field", "focus on the text field", "stop the focus session", "skip the break", "open focus settings", "back to work", "start the focus app"])
+def test_what_is_no_focus_session(timers, words):
+    assert timers.said(words) is None
+
+
+def test_a_whole_focus_session(clocked):
+    t, now, told = clocked
+    assert t.said("start a focus session")
+    for n in range(1, 8):
+        now.at = t._all[0]["at"] + 1
+        until(lambda n=n: len(told) == n and (n == 7 or t._all[0]["at"] > now.at))
+    assert told[0] == "Time for a break: 5 minutes." and told[1] == "Back to work: round 2 of 4, 25 minutes."
+    assert told[6].startswith("Well done, that was round 4 of 4") and until(lambda: not t._all)
+
+
+def test_a_focus_session_lasts_and_ends(timers):
+    timers.said("start a focus session")
+    timers.said("start a focus session for 30 minutes")
+    timers.said("set a timer for 10 minutes")
+    again = Timers(timers.path, lambda text: False, lambda: NOON_ISH)
+    assert [bool(t.get("focus")) for t in again._all] == [True, False] and "Focus, round 1 of 4: 30 minutes left" in again.said("how much time is left?")
+    assert again.said("stop the focus session") == "The focus session is over." and len(again._all) == 1
+    again.said("cancel all timers")
+
+
+def test_skipping_the_break(timers):
+    timers.said("start a focus session")
+    assert timers.said("skip the break") is None
+    timers._all = [timers._next({**timers._all[0], "at": NOON_ISH})]
+    assert timers._all[0]["focus"]["resting"] and timers.said("skip the break") == "Back to work: 25 minutes."
+    assert timers._all[0]["focus"] == {"work": 1500, "rest": 300, "round": 2, "resting": False}
+
+
+def test_a_focus_session_that_the_computer_slept_through(timers):
+    timers.said("start a focus session")
+    late = {**timers._all[0], "at": NOON_ISH - 3600}
+    assert timers._next(late) is None and "ended while" in timers._news(late)
+
+
+def test_the_day_at_a_glance(timers, tmp_path):
+    from cky import day
+    from cky.lists import Lists
+    lists, now = Lists(tmp_path / "lists.json"), lambda: datetime.fromtimestamp(NOON_ISH)
+    ask = lambda text: day.told(text, timers, lists, now)
+    assert ask("What's on today?") == "It's Wednesday, March 3. No more reminders today. Your to-do list is empty. I don't know what is in your calendar."
+    timers.said("remind me at 5 pm to call my mother")
+    timers.said("remind me tomorrow at 9 to stretch")
+    timers.said("remind me at 3 to leave")
+    lists.said("add fix the tap to my to-do list")
+    assert ask("how does my day look") == ("It's Wednesday, March 3. Reminders: 3:00 PM leave; 5:00 PM call your mother. To do: fix the tap. "
+                                           "I don't know what is in your calendar.")
+    assert all(ask(t) for t in ("what do I have to do today", "give me my daily overview", "brief me")) and ask("what's the date today") is None
+
+
+def test_the_day_in_the_app(s):  # noqa: F811
+    assert s.learn("what's on today?")

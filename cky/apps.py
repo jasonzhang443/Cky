@@ -120,7 +120,7 @@ class Apps:
         if sys.platform == "win32":
             from .windows_apps import open_windows
             # Windows ends a title with the name of the app. The name of the program itself is often a riddle, such as "applicationframehost".
-            out, called = [], {"windowsterminal": "Windows Terminal", "explorer": "File Explorer", **{k.replace(" ", ""): k.title() for k in self.known}}
+            out, called = [], {"windowsterminal": "Windows Terminal", "explorer": "File Explorer", "systempropertiesperformance": "System Properties", **{k.replace(" ", ""): k.title() for k in self.known}}
             for title, program, window in open_windows():
                 if only not in (None, window):
                     continue

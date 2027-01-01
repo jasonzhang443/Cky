@@ -410,7 +410,7 @@ def closed(name: str) -> str:
     return "; ".join(told + ["it took too long"] * (not beside(work, app, 45)))
 
 
-def page_in_browser(hands) -> str:
+def page_in_browser(hands, fence) -> str:
     """Opens a small page of our own in a browser, copies its link, and closes the browser. Only for test machines."""
     import subprocess
     import tempfile
@@ -435,7 +435,7 @@ def page_in_browser(hands) -> str:
         return subprocess.Popen([str(edge), "--no-first-run", "--disable-features=msEdgeWelcomePage", f"--user-data-dir={folder / 'edge'}", page.as_uri()])
 
     def work():
-        apps, started = Apps(), None
+        apps, started, ours = Apps(), None, fence and fence.ours
         try:
             started = start()
             end, front = time.monotonic() + 20, ("", "")
@@ -443,13 +443,19 @@ def page_in_browser(hands) -> str:
                 time.sleep(0.2)
                 front = apps.active()
             told.append("in front: {1} ({0})".format(*front))
+            if fence and "Garden ideas" in front[0]:
+                theirs = fence.front()
+                fence.ours = lambda: theirs  # this window only
             time.sleep(1)
             began = time.perf_counter()
             told.append(browser.carry_out({"what": "link"}, hands, apps.active, clipboard, None))
             told.append(f"{(time.perf_counter() - began) * 1000:.0f} ms")
         except Exception as e:
             told.append(f"{type(e).__name__}: {e}")
-        finally:  # whatever happened, or the test machine waits for the browser to end
+        finally:
+            if fence:
+                fence.ours = ours
+            # Whatever happened, or the test machine waits for the browser to end
             with contextlib.suppress(Exception):
                 if sys.platform == "darwin":
                     told.append(apps.close("Safari"))
@@ -919,7 +925,7 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
                 print(lines[-1], flush=True)
                 lines.append(f"      settings pages: {settings_pages()}")
                 print(lines[-1], flush=True)
-                lines.append(f"      a page in the browser: {page_in_browser(hands)}")
+                lines.append(f"      a page in the browser: {page_in_browser(hands, fence)}")
                 print(lines[-1], flush=True)
         if with_model:
             from . import account

@@ -2,6 +2,11 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.40.0
+- Focus sessions: "Start a focus session" gives you 25 minutes of work and a 5 minute break, four times over, and tells you when each part begins. "Focus for 50 minutes" or "Start a 45 minute focus session with 10 minute breaks" change the lengths. "Skip the break" and "Stop the focus session" work too. A session goes on after Cky is restarted.
+- "What's on today?" tells the reminders that are still to come and your to-do list. It doesn't know your calendar.
+- Neither has been tried on a real Mac or PC yet.
+
 ## 0.39.1
 - The browser commands from 0.39.0 now ask which window has the keyboard. If another window was set to stay on top of all others, they said that no browser was in front.
 - "What windows are open?" says "Windows Terminal" and "File Explorer".

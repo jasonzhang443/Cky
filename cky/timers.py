@@ -42,6 +42,13 @@ ON_DAY = [re.compile(p, re.I) for p in (
     rf"remind me {WHAT} {_THAT_DAY} {AT}", rf"remind me {WHAT} (?=at ){AT} {_THAT_DAY}")]
 SNOOZE = re.compile(rf"(?:snooze(?: (?:it|that|this|the (?:reminder|alarm|timer)))?|remind me(?: (?:of|about) (?:it|that|this))? again)(?: (?:for|in) {FOR}| (?=at |tomorrow |tonight ){AT})?", re.I)
 NO_MORE = re.compile(r"(?:stop|quit) (?:reminding|waking) me(?: up)?(?: (?:to|about|of|that) (?P<about>.+))?")
+_FOCUS = r"(?:focus|pomodoro|deep work)(?: session| timer| block| round)?s?"
+_REST = rf"(?:(?:,| and)? (?:with |then )?(?:a |an )?(?P<rest>{_N}(?: |-)(?:minute|min)s?)(?: long)? breaks?)?"
+FOCUS = [re.compile(p) for p in (
+    rf"(?:start|begin|set|do|run|give me)(?: me)? (?:a |an |my |another |the )?(?:new )?(?:(?P<work>{_ONE}) )?{_FOCUS}(?: (?:for|of) (?P<work2>{FOR.replace('?P<for>', '?:')}))?{_REST}",
+    rf"(?:let me |help me |let's |i want to )?focus for (?P<work>{FOR.replace('?P<for>', '?:')}){_REST}")]
+FOCUS_END = re.compile(rf"(?:stop|end|cancel|quit|finish) (?:the |my |this )?{_FOCUS}|stop focus(?:ing|sing)")
+FOCUS_SKIP = re.compile(r"(?:skip|end|stop) (?:the |my |this )?break|back to work")
 LEFT = re.compile(r"(?:how (?:much time|long|many minutes)(?: is| are|'s)? (?:left|remaining|to go|do i have(?: left)?)(?: (?:on|for|in) (?:the|my) .*)?"
                   r"|(?:what|which)(?: are| is|'s)? (?:my |the )?(?:timers?|reminders?|alarms?)(?: (?:are |is )?(?:running|set|on|left|do i have))?"
                   r"|(?:show|list|tell)(?: me)? (?:my|the|all) (?:timers|reminders|alarms)|(?:do i have|are there) any (?:timers|reminders|alarms).*)")
@@ -138,6 +145,13 @@ def _repeats(t: dict) -> dict:
     return {}
 
 
+def _focus(f) -> dict:
+    """The part of a kept timer that says where a focus session is, if that is in order."""
+    if not isinstance(f, dict):
+        return {}
+    return {"focus": {"work": min(4 * 3600.0, max(60.0, float(f["work"]))), "rest": min(3600.0, max(60.0, float(f["rest"]))), "round": int(f["round"]), "resting": bool(f["resting"])}}
+
+
 def spoken(s: float) -> str:
     """How long that is, in words, and no finer than anyone needs."""
     s = max(1, round(s))
@@ -160,6 +174,7 @@ def _yours(what: str) -> str:
 
 class Timers:
     MOST, LONGEST_S = 30, 14 * 86400
+    FOCUS, ROUNDS = "focus", 4
     SNOOZE_S, FRESH_S = 600, 1800  # how long a snooze is, and how long after it was told
 
     def __init__(self, path, tell, now=time.time):
@@ -174,7 +189,7 @@ class Timers:
     def _load(self) -> list[dict]:
         try:
             read = json.loads(self.path.read_text("utf-8"))
-            return [{"at": float(t["at"]), "what": str(t["what"]), "kind": "timer" if t["kind"] == "timer" else "reminder"} | _repeats(t) for t in read][:self.MOST]
+            return [{"at": float(t["at"]), "what": str(t["what"]), "kind": "timer" if t["kind"] == "timer" else "reminder"} | _repeats(t) | _focus(t.get("focus")) for t in read][:self.MOST]
         except (OSError, ValueError, KeyError, TypeError):
             return []
 
@@ -196,6 +211,8 @@ class Timers:
         text = FILLER.sub("", CALLED.sub("", text.strip())).strip().rstrip(".!?,").replace("’", "'")
         text = re.sub(r",? please$", "", re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", text, flags=re.I), flags=re.I)
         low = re.sub(r"\s+", " ", text.lower())
+        if (done := self._focus_said(low)) is not None:
+            return done
         if LEFT.fullmatch(low):
             return self._list(low)
         if m := END.fullmatch(low):
@@ -229,6 +246,51 @@ class Timers:
                     return self._set(at, now, parts.get("what", "").strip(), kind, "for" in parts)
         return None
 
+    def _focus_said(self, low: str) -> str | None:
+        """A focus session: some time of work, a short break, and so on, four times."""
+        on = next((t for t in self._all if t.get("focus")), None)
+        if FOCUS_END.fullmatch(low):
+            return self._end({"kind": "timer", "which": self.FOCUS, "about": None, "all": None, "s": None}) and "The focus session is over." if on else None
+        if on and on["focus"]["resting"] and FOCUS_SKIP.fullmatch(low):
+            with self._lock:
+                self._all = [self._next(t) if t is on else t for t in self._all]
+                self._save()
+            self._wake.set()
+            return f"Back to work: {spoken(on['focus']['work'])}."
+        m = next(filter(None, (p.fullmatch(low) for p in FOCUS)), None)
+        if not m:
+            return None
+        said = m.groupdict()
+        work = seconds((said["work"] or said.get("work2") or "25 minutes").replace("-", " "))
+        rest = seconds(said["rest"].replace("-", " ")) if said["rest"] else 300
+        if not work or not rest or not 60 <= work <= 4 * 3600 or rest > 3600:
+            return "I can do focus sessions of 1 minute to 4 hours, with breaks of up to an hour."
+        with self._lock:
+            others = [t for t in self._all if not t.get("focus")]
+            if len(others) >= self.MOST:
+                return f"I can keep {self.MOST} timers and reminders. Say “cancel all timers” to start over."
+            self._all = [*others, {"at": self.now() + work, "what": self.FOCUS, "kind": "timer", "focus": {"work": work, "rest": rest, "round": 1, "resting": False}}]
+            self._save()
+            self._start()
+        self._wake.set()
+        return f"{'Started again' if on else 'Go'}: {spoken(work)} of focus, then a break of {spoken(rest)}, {self.ROUNDS} times. I'll tell you when. Say “stop the focus session” to end it."
+
+    def _next(self, t: dict) -> dict | None:
+        """What follows on a part of a focus session. Nothing after the last one, or if the computer slept through it."""
+        f, late = t["focus"], self.now() - t["at"]
+        if late > 300 or not f["resting"] and f["round"] >= self.ROUNDS:
+            return None
+        resting = not f["resting"]
+        return {**t, "at": self.now() + f["rest" if resting else "work"], "focus": {**f, "resting": resting, "round": f["round"] + (not resting)}}
+
+    def today(self) -> list[str]:
+        """What is still to come today, in order."""
+        now = datetime.fromtimestamp(self.now())
+        with self._lock:
+            mine = sorted(self._all, key=lambda t: t["at"])
+        due = [(datetime.fromtimestamp(t["at"]), t) for t in mine]
+        return [f"{shown(at, now)} {_yours(t['what']) or t['kind']}" for at, t in due if at.date() == now.date() and not t.get("focus")]
+
     def _set(self, at: datetime, now: datetime, what: str, kind: str, lasts: bool, repeats: dict | None = None) -> str:
         if (at - now).total_seconds() > self.LONGEST_S:
             return "I can remind you of things in the next two weeks. For later ones, a calendar is better."
@@ -247,6 +309,8 @@ class Timers:
         return f"I'll remind you{f' to {_yours(what)}' if what else ''} {f'in {length}, ' if lasts else ''}at {shown(at, now)}."
 
     def _name(self, t) -> str:
+        if t.get("focus"):
+            return "break" if t["focus"]["resting"] else f"focus, round {t['focus']['round']} of {self.ROUNDS}"
         return f"{t['kind']}{(' for ' if t['kind'] == 'timer' else ' to ') + _yours(t['what']) if t['what'] else ''}"
 
     def _list(self, low: str) -> str:
@@ -295,11 +359,18 @@ class Timers:
                     self._told, self._told_at = due[-1], self.now()
                     now = datetime.fromtimestamp(self.now())
                     # One that comes back is told once, however often it was due while the computer slept.
-                    self._all = [{**t, "at": following(t, now).timestamp()} if _repeats(t) and any(t is d for d in due) else t
-                                 for t in self._all if _repeats(t) or not any(t is d for d in due)]
+                    after = lambda t: {**t, "at": following(t, now).timestamp()} if _repeats(t) else self._next(t) if t.get("focus") else None
+                    self._all = [t for t in (after(t) if any(t is d for d in due) else t for t in self._all) if t]
                     self._save()
 
     def _news(self, t: dict) -> str:
+        if f := t.get("focus"):
+            after = self._next(t)
+            if self.now() - t["at"] > 300:
+                return "The focus session ended while I wasn't running or the computer was asleep."
+            if not after:
+                return f"Well done, that was round {f['round']} of {self.ROUNDS}. Take a longer break now."
+            return f"Time for a break: {spoken(f['rest'])}." if after["focus"]["resting"] else f"Back to work: round {after['focus']['round']} of {self.ROUNDS}, {spoken(f['work'])}."
         what = _yours(t["what"])
         text = (f"Time's up{f' for {what}' if what else ''}." if t["kind"] == "timer" else f"Reminder: {what}." if what else "This is your reminder.")
         if self.now() - t["at"] > 60:

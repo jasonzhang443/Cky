@@ -5,7 +5,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import arrange, browser, commands, computer, pages, rolling, selection
+from . import arrange, browser, commands, computer, day, pages, rolling, selection
 from .dictation import HOW, Dictation, asks_to_start
 from .hands import Stopped
 
@@ -289,6 +289,10 @@ class Session:
         if self.timers and about[0].get("how") != "remind" and (done := self.timers.said(text)):
             self.ui.said(text)
             self.ui.reply(done)
+            return True
+        if done := day.told(text, self.timers, self.lists):
+            self.ui.said(text)
+            self.reply(done)
             return True
         if self.lookout and (done := self.lookout.said(text)):
             self.ui.said(text)
