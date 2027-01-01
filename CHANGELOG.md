@@ -2,6 +2,14 @@
 
 Speeds were measured on a 4-core cloud machine with a virtual Linux desktop, unless it says otherwise.
 
+## 0.42.0
+
+- "Turn on dark mode" and "Switch to light mode" change the whole computer, at once. "Undo that" changes it back. "Cky, dark mode" still changes only Cky.
+- "Am I online?" checks the internet, and whether Claude can be reached.
+- "What computer is this?" tells you the system, the processor and the memory. "How long has this computer been on?" works too.
+- The self-test on GitHub's computers now also tries selecting the last word, deleting a line, going to the start and end of a line, "Click here" and dark mode.
+- None of this has been tried on a real Mac or PC yet.
+
 ## 0.41.0
 Many more everyday commands now work at once, without Claude:
 - While writing: "Make this bold", "Underline this", "Select the last word", "Delete this line", "Go to the end of the line".

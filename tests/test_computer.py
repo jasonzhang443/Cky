@@ -1,4 +1,6 @@
 """Volume, battery and lock: which words mean them, and what is done."""
+import socket
+import time
 import types
 
 import pytest
@@ -85,3 +87,47 @@ def test_the_battery_as_a_mac_tells_it(monkeypatch):
     monkeypatch.setattr(computer.subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout="missing value false\n", returncode=0))
     with pytest.raises(ValueError, match="own volume"):
         computer.Mac().sound()
+
+
+@pytest.mark.parametrize("text,on", [("Turn on dark mode", True), ("dark mode please", True), ("turn off dark mode", False), ("switch to light mode", False), ("dark mode off", False),
+                                     ("turn dark mode on", True), ("use dark mode", True), ("disable dark mode", False), ("switch my mac to dark mode", True), ("turn off light mode", True),
+                                     ("go back to light mode", False), ("turn on night mode", True)])
+def test_dark_mode(text, on):
+    assert steps(text) == [{"do": "dark", "on": on}]
+
+
+@pytest.mark.parametrize("text", ["what is dark mode", "make the background dark", "turn off the light", "open dark mode settings", "dark", "is sam online", "what computer should i buy",
+                                  "how long has the meeting been on", "turn on dark mode in slack"])
+def test_dark_and_questions_about_other_things(text):
+    assert steps(text) is None and said(text, Computer()) is None
+
+
+def test_dark_mode_is_taken_back():
+    was = []
+    c = types.SimpleNamespace(dark=lambda: False, set_dark=was.append)
+    step = {"do": "dark", "on": True}
+    carry_out(step, None, c)
+    [back] = commands.backwards([step])
+    carry_out(back, None, c)
+    assert was == [True, False]
+
+
+def test_what_computer_this_is():
+    c = types.SimpleNamespace(about=lambda: ("macOS 15.1", "Apple M1", 8 * 2 ** 30), on_for=lambda: 2 * 86400 + 3 * 3600 + 59)
+    assert said("What computer is this?", c) == "This computer runs macOS 15.1, has the processor Apple M1 and has 8 GB of memory."
+    assert said("how much RAM do I have", c) == said("which version of Windows do I have?", c) == said("what kind of computer is this", c)
+    assert said("How long has my computer been on?", c) == "This computer was last started 2 days and 3 hours ago."
+    assert computer.lasted(20) == "less than a minute" and computer.lasted(3660) == "1 hour and 1 minute"
+
+
+@pytest.mark.parametrize("claude,other,answer", [(True, False, "You're online, and"), (False, True, "You're online, but"), (False, False, "I can't reach the internet")])
+def test_am_i_online(monkeypatch, claude, other, answer):
+    monkeypatch.setattr(computer, "reached", lambda addresses: [claude, other])
+    assert said("am I online?", Computer()).startswith(answer) and said("is my wifi working", Computer()).startswith(answer)
+
+
+def test_an_address_that_never_answers_does_not_hold_us_up():
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        began = time.monotonic()
+        assert computer.reached(["http://127.0.0.1:1/", f"http://127.0.0.1:{silent.getsockname()[1]}/"], 0.5) == [False, False]
+    assert time.monotonic() - began < 1.5

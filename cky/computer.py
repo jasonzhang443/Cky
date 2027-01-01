@@ -1,8 +1,11 @@
-"""The computer's own volume, battery and lock, without Claude: "Set the volume to 30", "How much battery is left?",
-"Lock the screen"."""
+"""The computer's own volume, battery, lock and dark mode, and what it is, without Claude: "Set the volume to 30",
+"How much battery is left?", "Lock the screen", "Turn on dark mode", "Am I online?", "What computer is this?"."""
+import platform
 import re
 import subprocess
 import sys
+import threading
+import time
 
 from .commands import CALLED, FILLER, plain
 
@@ -19,8 +22,44 @@ HOW_LOUD = re.compile(r"(?:whats|what is) (?:the |my )?(?:volume|sound level)(?:
 HOW_FULL = re.compile(r"(?:how much|whats|what is|hows|how is)(?: (?:the|my))? battery(?: (?:level|life|percentage|charge|status))?(?: (?:do i have|is|have i got))?(?: ?left)?(?: do i have)?"
                       r"|how full is (?:the|my) battery|(?:my )?battery (?:level|status)|is (?:the|my) (?:battery|laptop|computer|mac|macbook) charging")
 
+_MODE = r"(?P<a>dark|light|night) (?:mode|theme)"
+DARK = re.compile(rf"(?:(?:turn|switch|go|change|set)(?: (?:(?:the|my|this) )?(?:computer|screen|pc|mac|macbook|laptop|windows|everything))?(?: (?P<on>on|off|to|into|back to))?(?: the)? |use |enable |(?P<no>disable |stop using ))?{_MODE}(?: (?P<late>on|off))?")
+ONLINE = re.compile(r"(?:am i|are we|is (?:this|the|my) (?:computer|mac|pc|laptop)) (?:online|offline|connected(?: to the internet)?)|is (?:the|my) (?:internet|wifi|wi fi|connection) (?:working|down|on|up|ok)|do i have (?:an )?internet(?: connection)?|(?:check|test) (?:the|my) (?:internet|connection|internet connection)")
+ABOUT = re.compile(r"(?:what|which) (?:kind of |sort of )?(?:computer|mac|macbook|pc|laptop) (?:is this|do i have|am i (?:on|using))|(?:what|which) version of (?:windows|macos|mac os) (?:is this|do i have|am i (?:on|using|running))|(?:what|which) (?:windows|macos|mac os)(?: version)? (?:is this|do i have|am i (?:on|using|running))"
+                   r"|how much (?:memory|ram) (?:do i have|does (?:this|my) (?:computer|mac|macbook|pc|laptop) have|is there)")
+HOW_LONG = re.compile(r"how long has (?:this|the|my) (?:computer|mac|macbook|pc|laptop) been (?:on|running|up)|when did i (?:last )?(?:restart|start) (?:this|the|my) (?:computer|mac|macbook|pc|laptop)(?: last)?|whats my uptime|uptime")
+
 
 class Mac:
+    @staticmethod
+    def _look():
+        """The part of macOS that System Settings uses for this. It needs no permission, unlike asking by a script."""
+        import ctypes
+        return ctypes.CDLL("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight")
+
+    def dark(self) -> bool:
+        import ctypes
+        ask = self._look().SLSGetAppearanceThemeLegacy
+        ask.restype = ctypes.c_bool
+        return ask()
+
+    def set_dark(self, on: bool):
+        import ctypes
+        tell = self._look().SLSSetAppearanceThemeLegacy
+        tell.argtypes, tell.restype = [ctypes.c_bool], None
+        tell(on)
+
+    @staticmethod
+    def _kernel(name: str) -> str:
+        return subprocess.run(["/usr/sbin/sysctl", "-n", name], capture_output=True, text=True, timeout=5).stdout.strip()
+
+    def about(self) -> tuple[str, str, int]:
+        """The system, the processor, and the bytes of memory."""
+        return "macOS " + subprocess.run(["/usr/bin/sw_vers", "-productVersion"], capture_output=True, text=True, timeout=5).stdout.strip(), self._kernel("machdep.cpu.brand_string"), int(self._kernel("hw.memsize") or 0)
+
+    def on_for(self) -> float:
+        return time.time() - int(re.search(r"sec = (\d+)", self._kernel("kern.boottime"))[1])
+
     @staticmethod
     def _ask(script: str) -> str:
         done = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=5)
@@ -50,6 +89,48 @@ class Mac:
 
 
 class Windows:
+    COLORS = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+
+    def dark(self) -> bool:
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self.COLORS) as key:
+                return winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 0
+        except FileNotFoundError:  # never changed
+            return False
+
+    def set_dark(self, on: bool):
+        import ctypes
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self.COLORS) as key:
+            for name in ("AppsUseLightTheme", "SystemUsesLightTheme"):
+                winreg.SetValueEx(key, name, 0, winreg.REG_DWORD, int(not on))
+        # Tells all windows, but waits for none of them that hangs: HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG.
+        tell = ctypes.WinDLL("user32").SendMessageTimeoutW
+        tell.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p]
+        tell(0xFFFF, 0x1A, 0, "ImmersiveColorSet", 2, 100, None)
+
+    def about(self) -> tuple[str, str, int]:
+        import ctypes
+        import winreg
+
+        class Memory(ctypes.Structure):
+            _fields_ = [("size", ctypes.c_ulong), ("load", ctypes.c_ulong), *((n, ctypes.c_ulonglong) for n in ("total", "free", "a", "b", "c", "d", "e"))]
+        now = Memory(size=ctypes.sizeof(Memory))
+        ctypes.WinDLL("kernel32").GlobalMemoryStatusEx(ctypes.byref(now))
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                chip = " ".join(winreg.QueryValueEx(key, "ProcessorNameString")[0].split())
+        except OSError:
+            chip = ""
+        return f"Windows {platform.release()}", chip, now.total
+
+    def on_for(self) -> float:
+        import ctypes
+        ticks = ctypes.WinDLL("kernel32").GetTickCount64
+        ticks.restype = ctypes.c_ulonglong
+        return ticks() / 1000
+
     @staticmethod
     def _speaker():
         import ctypes
@@ -142,6 +223,9 @@ def steps(text: str) -> list[dict] | None:
         return [{"do": "volume", "level": level}] if level <= 100 else None
     if m := MUTE.fullmatch(text):
         return [{"do": "mute", "on": not (m["un"] or m["on"])}]
+    if m := DARK.fullmatch(text):
+        on = (m["a"] != "light") != (m["on"] == "off" or m["late"] == "off" or bool(m["no"]))
+        return [{"do": "dark", "on": on}]
     return [{"do": "lock"}] if LOCK.fullmatch(text) else None
 
 
@@ -149,6 +233,13 @@ def carry_out(step: dict, hands, system=None):
     system = system or here()
     if step["do"] == "lock":
         return system.lock(hands)
+    if step["do"] == "dark":
+        try:
+            step["was"] = system.dark()
+            system.set_dark(step["on"])
+        except (OSError, AttributeError) as e:
+            raise ValueError("this computer did not let me change that") from e
+        return
     if step["do"] == "mute":
         try:
             step["was"] = system.sound()[1]
@@ -162,8 +253,45 @@ def carry_out(step: dict, hands, system=None):
         system.set_mute(False)  # or it would stay silent
 
 
+def reached(addresses, seconds: float = 3) -> list[bool]:
+    """Which of these answer, asked all at once. Any answer counts, also a refusal."""
+    import urllib.error
+    import urllib.request
+    got = [False] * len(addresses)
+
+    def ask(i):
+        try:
+            urllib.request.urlopen(urllib.request.Request(addresses[i], method="HEAD"), timeout=seconds).close()
+            got[i] = True
+        except urllib.error.HTTPError:
+            got[i] = True
+        except Exception:
+            pass
+    asking = [threading.Thread(target=ask, args=(i,), daemon=True) for i in range(len(addresses))]
+    for one in asking:
+        one.start()
+    end = time.monotonic() + seconds
+    for one in asking:
+        one.join(max(0, end - time.monotonic()))
+    return got
+
+
+def online() -> str:
+    claude, other = reached(("https://api.anthropic.com/", "https://www.google.com/generate_204"))
+    if claude:
+        return "You're online, and I can reach Claude."
+    return "You're online, but I can't reach Claude right now." if other else "I can't reach the internet, so this computer seems to be offline."
+
+
+def lasted(seconds: float) -> str:
+    minutes = int(seconds // 60)
+    parts = [(minutes // 1440, "day"), (minutes // 60 % 24, "hour"), (minutes % 60, "minute")]
+    parts = [f"{n} {word}{'s' * (n != 1)}" for n, word in parts if n][:2]
+    return " and ".join(parts) or "less than a minute"
+
+
 def said(text: str, system=None) -> str | None:
-    """Answers a question about the volume or the battery."""
+    """Answers a question about the computer: volume, battery, internet, what it is, and since when it is on."""
     text = plain(FILLER.sub("", CALLED.sub("", text.strip()))).removesuffix(" please")
     system = system or here()
     try:
@@ -173,6 +301,13 @@ def said(text: str, system=None) -> str | None:
         if HOW_FULL.fullmatch(text):
             now = system.battery()
             return f"The battery is at {now[0]}%, {'plugged in' if now[1] else 'and not plugged in'}." if now else "This computer has no battery that I can see."
-    except (ValueError, OSError, subprocess.SubprocessError) as e:
+        if ONLINE.fullmatch(text):
+            return online()
+        if ABOUT.fullmatch(text):
+            name, chip, memory = system.about()
+            return f"This computer runs {name}{f', has the processor {chip}' if chip else ''} and has {round(memory / 2 ** 30)} GB of memory."
+        if HOW_LONG.fullmatch(text):
+            return f"This computer was last started {lasted(system.on_for())} ago."
+    except (ValueError, TypeError, OSError, subprocess.SubprocessError) as e:
         return f"I can't tell: {e}."
     return None

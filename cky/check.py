@@ -510,6 +510,79 @@ def beside(work, app, seconds) -> bool:
     return not worker.is_alive()
 
 
+def everyday(runner, hands, window) -> str:
+    """Everyday commands in the practice window, by what it says happened, and dark mode there and back. Only on test machines."""
+    from . import commands, computer
+    told = []
+
+    def say(words):
+        runner.run(commands.parse(words, lambda name: None), from_user=True)
+
+    def clear():
+        while not window.q.empty():
+            window.q.get_nowait()
+
+    def tried(name, work):
+        try:
+            clear()
+            began = time.perf_counter()
+            work()
+            told.append(f"{name}: yes, {(time.perf_counter() - began) * 1000:.0f} ms")
+        except Exception as e:
+            told.append(f"{name}: NO, {type(e).__name__}: {e}")
+
+    def fresh(text="one two three"):
+        say("select all")
+        runner.run([{"do": "type", "text": text}])
+        window.expect("text", text, timeout=4)
+        clear()
+
+    def last_word():
+        fresh()
+        say("Select the last word")
+        window.expect("selected", "5", timeout=3)
+
+    def line():
+        fresh()
+        say("Go to the start of the line")
+        runner.run([{"do": "type", "text": "A"}])
+        window.expect("text", "Aone two three", timeout=3)
+        say("Go to the end of the line")
+        runner.run([{"do": "type", "text": "Z"}])
+        window.expect("text", "Aone two threeZ", timeout=3)
+
+    def gone():
+        fresh()
+        say("Delete this line")
+        window.expect("text", "", timeout=3)
+
+    def here():
+        fresh()
+        field = runner.eye.wait_for("one two three", 5, hands.stop)[0]
+        hands.mouse.position = (field.x, field.y)
+        say("select all")
+        window.expect("selected", "13", timeout=3)
+        say("Click here")
+        window.expect("selected", "0", timeout=3)
+
+    def dark():
+        system = computer.here()
+        was, step = system.dark(), computer.steps("turn on dark mode")[0]
+        try:
+            for on in (not was, was):
+                computer.carry_out({**step, "on": on}, hands, system)
+                end = time.monotonic() + 3
+                while system.dark() != on:
+                    assert time.monotonic() < end, f"dark mode did not become {on}"
+                    time.sleep(0.05)
+        finally:
+            system.set_dark(was)
+    for name, work in (("last word", last_word), ("start and end of the line", line), ("delete this line", gone), ("click here", here), ("dark mode and back", dark)):
+        tried(name, work)
+    told += [computer.said(q) or "no answer" for q in ("what computer is this", "how long has this computer been on", "am I online")]
+    return "; ".join(told)
+
+
 def reworded(runner, hands, window) -> str:
     """Makes the text of the practice window's field uppercase, by way of the clipboard, and looks if that is as it was. Only on test machines."""
     from PySide6.QtWidgets import QApplication
@@ -790,6 +863,8 @@ def run(with_model: bool = True) -> tuple[list[str], bool]:
                     lines.append(f"      {told}")
                     print(lines[-1], flush=True)
                 r.run([{"do": "click", "target": "Full name"}])  # the practice window has the keyboard again
+            lines.append(f"      everyday commands: {everyday(r, hands, window)}")
+            print(lines[-1], flush=True)
         step = "a button"
         r.run([{"do": "click", "target": "Continue"}, {"do": "click", "target": "Confirm seats"},
                {"do": "wait_for", "target": "Seats confirmed", "seconds": 5}])

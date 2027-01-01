@@ -56,6 +56,8 @@ Open a web page and try these one at a time:
 | "Copy the text on this page" | The text you can see goes to the clipboard, in paragraphs. "Copy everything on the screen" takes the menus too. |
 | "Set the volume to 30" | Exactly that. Also "full volume", "mute", "unmute" and "what's the volume?". |
 | "How much battery is left?", "How much storage is left?" | It answers at once. |
+| "Turn on dark mode", "Switch to light mode" | It changes the whole computer. Say "Cky, dark mode" to change only Cky. |
+| "Am I online?", "What computer is this?", "How long has this computer been on?" | It answers at once. |
 | "Open the Bluetooth settings" | That page of your computer's settings opens. Also Wi-Fi, display, sound, storage, keyboard, printers and more. For a name that apps and websites use too, say "my computer's privacy settings". |
 | "What's on my clipboard?", "Clear the clipboard" | It shows the text on the bar, or empties the clipboard. Claude doesn't get to see it. |
 | "Copy the link to this page", "Save this page for later" | In a browser: the first puts the page's address on the clipboard, the second keeps it with your notes. "Open the page I saved" goes back to the last one, and "open the page I saved about gardens" finds an older one. |

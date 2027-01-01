@@ -170,7 +170,7 @@ class Runner:
                 self.roll = None
         elif do == "settings":
             pages.carry_out(step, hands.stop.is_set)
-        elif do in ("volume", "mute", "lock"):
+        elif do in ("volume", "mute", "lock", "dark"):
             computer.carry_out(step, hands)
         elif do == "wait_for":
             seconds = max(0.0, min(60.0, float(step.get("seconds", 10))))

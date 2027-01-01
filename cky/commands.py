@@ -128,8 +128,8 @@ def backwards(steps: list[dict]) -> list[dict] | None:
         return [{"do": "selected", "how": "take back", "what": steps[0]["how"]}] if steps[0].get("did") else None
     if all(s["do"] == "selected" and s.get("changed") for s in steps):
         return [{"do": "key", "keys": SHORTCUTS["undo"], "times": len(steps)}]
-    if all(s["do"] in ("volume", "mute") and "was" in s for s in steps):
-        return [{"do": "volume", "level": s["was"]} if s["do"] == "volume" else {"do": "mute", "on": s["was"]} for s in reversed(steps)]
+    if all(s["do"] in ("volume", "mute", "dark") and "was" in s for s in steps):
+        return [{"do": "volume", "level": s["was"]} if s["do"] == "volume" else {"do": s["do"], "on": s["was"]} for s in reversed(steps)]
     if [s.get("keys", "").split("+")[-1] for s in steps[1:]] in (["end", "backspace"], ["right", "backspace"]) and "shift" in steps[1]["keys"]:  # a deleted line
         return [{"do": "key", "keys": SHORTCUTS["undo"]}]
     edit = lambda s: s["do"] == "type" or s["do"] == "key" and s["keys"].replace("cmd+", "ctrl+").replace("alt+", "ctrl+") in _EDITS
